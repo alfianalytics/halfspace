@@ -13,7 +13,12 @@ docs/
 │   ├── 0003-workflow-vs-agent-boundary.md
 │   ├── 0004-mcp-producer-and-consumer-architecture.md
 │   ├── 0005-inline-visual-report-cards-in-chat.md
-│   └── 0006-evals-and-lens-observability.md
+│   ├── 0006-evals-and-lens-observability.md
+│   ├── 0007-multi-league-aggregation-and-materialized-caches.md
+│   ├── 0008-llm-gateway-sumopod-and-strict-json-tools.md
+│   ├── 0009-editorial-night-desk-ui-and-open-composer.md
+│   ├── 0010-24-metric-team-style-and-interactive-visual-studio.md
+│   └── 0011-upcoming-fixtures-table-and-auto-opponent-prematch.md
 ├── product/                   # Product scope, domain rules, and Open Questions
 │   ├── 0001-halfspace-scope.md
 │   ├── 0002-player-scouting-and-metrics.md
