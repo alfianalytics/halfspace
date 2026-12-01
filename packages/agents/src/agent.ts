@@ -44,7 +44,7 @@ export function createHalfspaceAgent(options?: {
     instructions: fullInstructions,
     tools: [...HALFSPACE_TOOLS],
     mcpServers: options?.mcpServers,
-    maxTurns: options?.maxTurns ?? 8,
+    maxTurns: options?.maxTurns ?? 14,
     memory: options?.memoryStore ? { store: options.memoryStore, savePolicy: "turn" } : undefined,
     observability: {
       observers: { lens: getLens().observer({ captureMode: "full" }) },
@@ -93,7 +93,7 @@ export function runHalfspaceAgent(options: RunHalfspaceAgentOptions): AgentStrea
     mcpServers: options.mcpServers,
     memoryStore: options.memory?.store,
     extraInstructions: preflightBlock,
-    maxTurns: options.maxTurns ?? 8,
+    maxTurns: options.maxTurns ?? 14,
   });
 
   // 2. Trigger Post-Turn Daily Hybrid News Sync Workflow asynchronously (non-blocking)
