@@ -10,6 +10,7 @@
     "studio": "pnpm --filter @halfspace/agents studio",
     "eval": "pnpm --filter @halfspace/agents eval",
     "test:e2e": "pnpm --filter @halfspace/api exec tsx ../../scripts/e2e-verify.ts",
+    "test:sandbox": "pnpm --filter @halfspace/agents exec tsx ../../scripts/test-sandbox.ts",
     "mcp:stdio": "pnpm --filter @halfspace/mcp-server start:stdio",
     "mcp:http": "pnpm --filter @halfspace/mcp-server start:http",
     "sync:news": "pnpm --filter @halfspace/agents sync:news",

@@ -14,6 +14,7 @@ import {
 import { tavily } from "@tavily/core";
 import { z } from "zod";
 import "dotenv/config";
+import { runPythonAnalyticsSandbox } from "./sandbox.js";
 import { validateVisualCardPayload } from "./workflow-news-sync.js";
 
 /**
@@ -294,6 +295,27 @@ export const getTeamStyleProfileTool = createTool({
   },
 });
 
+/**
+ * 8. Isolated Python Analytics Sandbox (`run_python_analytics_sandbox`)
+ */
+export const runPythonAnalyticsSandboxTool = createTool({
+  name: "run_python_analytics_sandbox",
+  description:
+    "Execute isolated Python (`math`, `statistics`, `random`, `numpy`, `json`) simulations and probability calculations—such as Monte Carlo relegation/title odds, Poisson match scoreline probabilities, xG variance simulations, or custom statistical models. Pass fetched PostgreSQL numbers via `data` (accessible as `DATA` in Python) and assign final structured output to `RESULT` (or print to stdout). Network, filesystem, and `.env` secrets are strictly blocked.",
+  inputSchema: z.object({
+    code: z
+      .string()
+      .describe(
+        "Python code to execute. Use `DATA` for input JSON and assign `RESULT = {...}` for structured output. Allowed imports: math, statistics, random, json, collections, itertools, functools, decimal, numpy.",
+      ),
+    data: z.unknown().optional().describe("Optional JSON data passed into Python as `DATA`"),
+  }),
+  execute: async ({ code, data }) => {
+    const res = await runPythonAnalyticsSandbox({ code, data, timeoutMs: 10_000 });
+    return toStrictJson(res);
+  },
+});
+
 export const HALFSPACE_TOOLS = [
   scoutPlayersTool,
   getPrematchContextTool,
@@ -305,4 +327,5 @@ export const HALFSPACE_TOOLS = [
   queryLiga1ReadonlySqlTool,
   searchLiveWebNewsTool,
   rememberUserFactTool,
+  runPythonAnalyticsSandboxTool,
 ] as const;

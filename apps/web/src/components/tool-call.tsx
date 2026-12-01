@@ -46,6 +46,8 @@ function getToolLabel(toolName: string) {
   if (toolName === "search_liga1_knowledge_rag") return "Hybrid RAG · News, Injuries & Regulations";
   if (toolName === "query_liga1_readonly_sql") return "PostgreSQL MCP · Read-Only SQL Query";
   if (toolName === "search_live_football_web") return "Web Search MCP · Live Matchday News";
+  if (toolName === "describe_sofascore_schema") return "PostgreSQL MCP · Schema Introspection";
+  if (toolName === "run_python_analytics_sandbox") return "Python Sandbox · Monte Carlo & Statistical Simulation";
   if (toolName === "remember_user_fact") return "Cross-Session Memory · User Fact Saved";
   return toolName;
 }

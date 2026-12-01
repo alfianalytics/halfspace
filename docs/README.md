@@ -19,7 +19,8 @@ docs/
 │   ├── 0009-editorial-night-desk-ui-and-open-composer.md
 │   ├── 0010-24-metric-team-style-and-interactive-visual-studio.md
 │   ├── 0011-upcoming-fixtures-table-and-auto-opponent-prematch.md
-│   └── 0012-self-healing-sql-and-schema-introspection.md
+│   ├── 0012-self-healing-sql-and-schema-introspection.md
+│   └── 0013-python-analytics-sandbox.md
 ├── product/                   # Product scope, domain rules, and Open Questions
 │   ├── 0001-halfspace-scope.md
 │   ├── 0002-player-scouting-and-metrics.md
