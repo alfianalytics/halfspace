@@ -379,6 +379,18 @@ function VisualStudioPage() {
       .slice(0, 120);
   }, [options, playerSearch]);
 
+  // Auto-select first matching player when search filter narrows out current selection
+  useEffect(() => {
+    if (
+      template === "player_card" &&
+      playerSearch.trim() &&
+      filteredPlayers.length > 0 &&
+      !filteredPlayers.some((p) => p.playerId === selectedPlayerId)
+    ) {
+      setSelectedPlayerId(filteredPlayers[0]!.playerId);
+    }
+  }, [template, playerSearch, filteredPlayers, selectedPlayerId]);
+
   const groupedPlayerMetrics = useMemo(() => {
     const groups = new Map<string, PlayerMetricDef[]>();
     for (const m of options?.playerMetrics ?? []) {

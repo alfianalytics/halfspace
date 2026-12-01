@@ -25,6 +25,7 @@ async function exportElementAsPng(
     const dataUrl = await toPng(el, {
       pixelRatio: 2,
       cacheBust: true,
+      skipFonts: true,
       backgroundColor: mode === "transparent_clean" ? "transparent" : "#0F172A",
     });
     const a = document.createElement("a");
@@ -385,6 +386,31 @@ export function PrematchLineupCard({ card }: { card: any }) {
 // ============================================================================
 // 3. PEER COMPARISON CARD (2D Scatter Quadrant + Head-to-Head + Tabular Cohort)
 // ============================================================================
+function repelScatterCoords(
+  items: Array<{ xPct: number; yPct: number }>,
+  minDx = 11,
+  minDy = 9,
+): Array<{ xPct: number; yPct: number }> {
+  const pts = items.map((p) => ({ ...p }));
+  for (let iter = 0; iter < 8; iter++) {
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const dx = pts[j]!.xPct - pts[i]!.xPct;
+        const dy = pts[j]!.yPct - pts[i]!.yPct;
+        if (Math.abs(dx) < minDx && Math.abs(dy) < minDy) {
+          const pushY = dy >= 0 ? (minDy - Math.abs(dy)) * 0.55 : -(minDy - Math.abs(dy)) * 0.55;
+          const pushX = dx >= 0 ? (minDx - Math.abs(dx)) * 0.35 : -(minDx - Math.abs(dx)) * 0.35;
+          pts[i]!.yPct = Math.min(86, Math.max(12, pts[i]!.yPct - pushY));
+          pts[j]!.yPct = Math.min(86, Math.max(12, pts[j]!.yPct + pushY));
+          pts[i]!.xPct = Math.min(90, Math.max(9, pts[i]!.xPct - pushX));
+          pts[j]!.xPct = Math.min(90, Math.max(9, pts[j]!.xPct + pushX));
+        }
+      }
+    }
+  }
+  return pts;
+}
+
 export function PeerComparisonCard({ card }: { card: any }) {
   const [exportMode, setExportMode] = useState<"editorial_dark" | "transparent_clean">("editorial_dark");
   const cardDomId = `peer-comparison-${card.season?.replace("/", "") || "liga1"}-${card.xAxisCode || "x"}`;
@@ -392,6 +418,12 @@ export function PeerComparisonCard({ card }: { card: any }) {
 
   const maxX = Math.max(0.5, ...players.map((p: any) => Number(p.xValue ?? 0))) * 1.15;
   const maxY = Math.max(0.5, ...players.map((p: any) => Number(p.yValue ?? 0))) * 1.15;
+  const placedPlayers = repelScatterCoords(
+    players.map((p: any) => ({
+      xPct: Math.min(90, Math.max(9, (Number(p.xValue) / maxX) * 84 + 8)),
+      yPct: Math.min(84, Math.max(14, (Number(p.yValue) / maxY) * 78 + 12)),
+    })),
+  );
 
   return (
     <div className="my-4 space-y-2">
@@ -433,19 +465,16 @@ export function PeerComparisonCard({ card }: { card: any }) {
             className="absolute left-0 right-0 border-t border-dashed border-[#334155] pointer-events-none"
           />
 
-          <div className="absolute top-2 right-3 font-tech text-[10px] text-[#6EE7B7]">
-            UPPER-RIGHT OUTLIERS (ABOVE MEDIAN BOTH AXES)
-          </div>
-          <div className="absolute bottom-2 left-3 font-tech text-[10px] text-[#94A3B8]">
-            X: {card.xAxisLabel} <span className="text-[#64748B]">({card.xAxisCode})</span> &rarr;
-          </div>
-          <div className="absolute top-2 left-3 font-tech text-[10px] text-[#94A3B8]">
-            &uarr; Y: {card.yAxisLabel} <span className="text-[#64748B]">({card.yAxisCode})</span>
+          <div className="flex items-center justify-between gap-2 pb-1 mb-1 font-tech text-[10px]">
+            <span className="text-[#94A3B8] truncate">
+              &uarr; Y: {card.yAxisLabel} <span className="text-[#64748B]">({card.yAxisCode})</span>
+            </span>
+            <span className="text-[#6EE7B7] shrink-0">ELITE UPPER-RIGHT QUADRANT</span>
           </div>
 
           {players.map((p: any, idx: number) => {
-            const xPct = Math.min(90, Math.max(8, (Number(p.xValue) / maxX) * 86 + ((idx % 3) - 1) * 1.5));
-            const yPct = Math.min(88, Math.max(12, (Number(p.yValue) / maxY) * 82 + ((idx % 2) - 0.5) * 2.5));
+            const xPct = placedPlayers[idx]?.xPct ?? 50;
+            const yPct = placedPlayers[idx]?.yPct ?? 50;
 
             return (
               <div
@@ -469,6 +498,9 @@ export function PeerComparisonCard({ card }: { card: any }) {
               </div>
             );
           })}
+          <div className="absolute bottom-2 left-3 font-tech text-[10px] text-[#94A3B8]">
+            X: {card.xAxisLabel} <span className="text-[#64748B]">({card.xAxisCode})</span> &rarr;
+          </div>
         </div>
 
         {/* Dense Tabular Cohort Table */}
@@ -961,6 +993,12 @@ export function TeamScatterCard({ card }: { card: any }) {
   const [exportMode, setExportMode] = useState<"editorial_dark" | "transparent_clean">("editorial_dark");
   const cardDomId = `team-scatter-${card.xMetricId}-${card.yMetricId}`;
   const teams = card.teams ?? [];
+  const placedTeams = repelScatterCoords(
+    teams.map((t: any) => ({
+      xPct: Math.min(90, Math.max(9, Number(t.xPercentile ?? 50) * 0.82 + 9)),
+      yPct: Math.min(84, Math.max(14, Number(t.yPercentile ?? 50) * 0.76 + 12)),
+    })),
+  );
 
   return (
     <div className="my-4 space-y-2">
@@ -1000,19 +1038,18 @@ export function TeamScatterCard({ card }: { card: any }) {
             className="absolute left-0 right-0 border-t border-dashed border-[#334155] pointer-events-none"
           />
 
-          <div className="absolute top-2 right-3 font-tech text-[10px] text-[#6EE7B7]">
-            HIGH {String(card.xLabel).toUpperCase()} + HIGH {String(card.yLabel).toUpperCase()}
-          </div>
-          <div className="absolute bottom-2 left-3 font-tech text-[10px] text-[#94A3B8]">
-            X: {card.xLabel} <span className="text-[#64748B]">({card.xFormula})</span> &rarr;
-          </div>
-          <div className="absolute top-2 left-3 font-tech text-[10px] text-[#94A3B8]">
-            &uarr; Y: {card.yLabel} <span className="text-[#64748B]">({card.yFormula})</span>
+          <div className="flex items-center justify-between gap-2 pb-1 mb-1 font-tech text-[10px]">
+            <span className="text-[#94A3B8] truncate">
+              &uarr; Y: {card.yLabel} <span className="text-[#64748B]">({card.yFormula})</span>
+            </span>
+            <span className="text-[#6EE7B7] shrink-0">
+              HIGH {String(card.xLabel).toUpperCase()} + HIGH {String(card.yLabel).toUpperCase()}
+            </span>
           </div>
 
           {teams.map((t: any, idx: number) => {
-            const xPct = Math.min(91, Math.max(9, Number(t.xPercentile ?? 50) * 0.84 + 8 + ((idx % 3) - 1) * 1.2));
-            const yPct = Math.min(89, Math.max(11, Number(t.yPercentile ?? 50) * 0.8 + 10 + ((idx % 2) - 0.5) * 2));
+            const xPct = placedTeams[idx]?.xPct ?? 50;
+            const yPct = placedTeams[idx]?.yPct ?? 50;
 
             return (
               <div
@@ -1039,6 +1076,9 @@ export function TeamScatterCard({ card }: { card: any }) {
               </div>
             );
           })}
+          <div className="absolute bottom-2 left-3 font-tech text-[10px] text-[#94A3B8]">
+            X: {card.xLabel} <span className="text-[#64748B]">({card.xFormula})</span> &rarr;
+          </div>
         </div>
 
         {/* Club Values Table */}
