@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { toPng } from "html-to-image";
 import { Download } from "lucide-react";
 
 /**
- * Pure SVG / Canvas PNG Exporter for Halfspace Editorial Visual Cards
- * Supports Dual Export Modes: `editorial_dark` (#0F172A) and `transparent_clean`.
+ * High-DPI PNG Exporter (`html-to-image`) for Halfspace Editorial Visual Cards.
+ * Preserves Tailwind v4 styles, web fonts, and supports Dual Export Modes:
+ * `editorial_dark` (#0F172A) and `transparent_clean`.
  */
 async function exportElementAsPng(
   elementId: string,
@@ -13,50 +15,27 @@ async function exportElementAsPng(
   const el = document.getElementById(elementId);
   if (!el) return;
 
-  const rect = el.getBoundingClientRect();
-  const width = Math.max(760, Math.round(rect.width));
-  const height = Math.max(420, Math.round(rect.height));
+  const safeName = filename
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
 
-  const clone = el.cloneNode(true) as HTMLElement;
-  clone.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
-  clone.style.background = mode === "transparent_clean" ? "transparent" : "#0F172A";
-  clone.style.color = "#F8FAFC";
-  clone.style.fontFamily = "'Archivo', system-ui, sans-serif";
-
-  const serialized = new XMLSerializer().serializeToString(clone);
-  const svgData = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
-      <foreignObject width="100%" height="100%">
-        ${serialized}
-      </foreignObject>
-    </svg>
-  `;
-
-  const svgBlob = new Blob([svgData], { type: "image/svg+xml;charset=utf-8" });
-  const url = URL.createObjectURL(svgBlob);
-
-  const img = new Image();
-  img.onload = () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = width * 2;
-    canvas.height = height * 2;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      ctx.scale(2, 2);
-      if (mode === "editorial_dark") {
-        ctx.fillStyle = "#0F172A";
-        ctx.fillRect(0, 0, width, height);
-      }
-      ctx.drawImage(img, 0, 0, width, height);
-      const pngUrl = canvas.toDataURL("image/png");
-      const a = document.createElement("a");
-      a.href = pngUrl;
-      a.download = `${filename}-${mode}.png`;
-      a.click();
-    }
-    URL.revokeObjectURL(url);
-  };
-  img.src = url;
+  try {
+    const dataUrl = await toPng(el, {
+      pixelRatio: 2,
+      cacheBust: true,
+      backgroundColor: mode === "transparent_clean" ? "transparent" : "#0F172A",
+    });
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = `${safeName || "halfspace-card"}-${mode}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  } catch (err) {
+    console.error("[Halfspace PNG Export] Failed:", err);
+  }
 }
 
 function getBarColor(pct: number): string {

@@ -16,6 +16,7 @@
     "@anvia/react-ui": "^1.1.9",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-router": "1.170.41",
+    "html-to-image": "^1.11.13",
     "lucide-react": "^0.511.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
