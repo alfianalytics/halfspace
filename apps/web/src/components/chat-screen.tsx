@@ -8,7 +8,7 @@ import {
   ThreadPrimitive,
 } from "@anvia/react-ui";
 import { rootRouteId, useRouter } from "@tanstack/react-router";
-import { Activity, ChevronDown, Send, Square } from "lucide-react";
+import { Activity, Brain, ChevronDown, ChevronRight, Send, Square } from "lucide-react";
 import { takePendingMessage } from "../lib/pending-message";
 import { ToolCall } from "./tool-call";
 
@@ -29,6 +29,41 @@ type TraceItem = {
   ragDocsCited: string[];
   modelId: string;
 };
+
+function ReasoningBlock({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+
+  return (
+    <div className="my-2 border-y border-[#334155] bg-[#0B1120]/60 text-xs">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="w-full flex items-center justify-between gap-3 px-2 py-1.5 text-left hover:bg-[#1E293B]/40 transition-colors cursor-pointer"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <Brain className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+          <span className="font-tech text-[10px] uppercase tracking-widest text-[#94A3B8]">
+            Analyst Reasoning Process
+          </span>
+          <span className="font-tech text-[10px] text-[#64748B] truncate">
+            ({trimmed.length} chars)
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0 font-tech text-[10px] text-[#64748B]">
+          <span>{open ? "HIDE" : "SHOW"}</span>
+          {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+        </div>
+      </button>
+      {open && (
+        <div className="border-t border-[#334155] px-3 py-2.5 bg-[#0B1120] font-tech text-[11px] text-[#94A3B8] whitespace-pre-wrap leading-relaxed max-h-64 overflow-y-auto">
+          {trimmed}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ChatScreen({ sessionId, initialMessages = [] }: ChatScreenProps) {
   const router = useRouter();
@@ -193,6 +228,9 @@ export function ChatScreen({ sessionId, initialMessages = [] }: ChatScreenProps)
                         {(part) => {
                           if (part.type === "tool") {
                             return <ToolCall part={part} />;
+                          }
+                          if (part.type === "reasoning") {
+                            return <ReasoningBlock text={part.text} />;
                           }
                           if (part.type === "text") {
                             return (
