@@ -22,7 +22,8 @@ docs/
 │   ├── 0012-self-healing-sql-and-schema-introspection.md
 │   ├── 0013-python-analytics-sandbox.md
 │   ├── 0014-deepseek-pro-standings-tool-and-simulation-guards.md
-│   └── 0015-background-chat-continuation-and-navigation-guard.md
+│   ├── 0015-background-chat-continuation-and-navigation-guard.md
+│   └── 0016-reasoning-drawer-and-html-to-image-export.md
 ├── product/                   # Product scope, domain rules, and Open Questions
 │   ├── 0001-halfspace-scope.md
 │   ├── 0002-player-scouting-and-metrics.md
