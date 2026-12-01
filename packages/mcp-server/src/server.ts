@@ -1,9 +1,10 @@
 import {
+  executeSelfHealingReadOnlySql,
   getPlayerReportData,
   getPrematchContext,
+  getSofascoreSchemaDictionary,
   getTeamStyleProfile,
   getUpcomingFixtures,
-  queryReadOnly,
   scoutLiga1Players,
 } from "@halfspace/db";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -142,23 +143,40 @@ export function createLiga1McpServer() {
     },
   );
 
-  // 5. query_liga1_readonly_sql (Guarded Fallback)
+  // 5. describe_sofascore_schema
+  server.registerTool(
+    "describe_sofascore_schema",
+    {
+      title: "Inspect Exact Column Dictionary of `sofascore.*` Tables",
+      description:
+        "Return exact column names, data types, and verified JOIN patterns for `sofascore.*` PostgreSQL tables.",
+      inputSchema: z.object({
+        tableName: z.string().optional().describe("Optional table filter, e.g. fact_incidents, fact_match"),
+      }),
+    },
+    async ({ tableName }) => {
+      const dict = await getSofascoreSchemaDictionary(tableName);
+      return {
+        content: [{ type: "text", text: JSON.stringify(dict, null, 2) }],
+      };
+    },
+  );
+
+  // 6. query_liga1_readonly_sql (Self-Healing Guarded Fallback)
   server.registerTool(
     "query_liga1_readonly_sql",
     {
-      title: "Execute Guarded Read-Only SQL Query on Liga 1 PostgreSQL Schema",
+      title: "Execute Self-Healing Read-Only SQL Query on PostgreSQL Schema",
       description:
-        "Fallback tool for ad-hoc analytical questions not covered by scout_players, get_prematch_context, or get_player_report_data. Executes a strictly read-only SELECT query against sofascore.* tables (dim_player, dim_team, fact_match, fact_player_x_match_stats, fact_team_x_match_stats, fact_shots, fact_incidents) with a 3000ms timeout and LIMIT 50. Indonesia Super League tournament_id = 1015; season_id: 65049 (24/25), 78590 (25/26), 100394 (26/27).",
+        "Self-healing fallback tool for ad-hoc analytical questions. Executes a strictly read-only SELECT query against sofascore.* tables with an 8000ms timeout and LIMIT 50. Automatically returns `schemaHint` with exact column names if a column/table name error occurs.",
       inputSchema: z.object({
         sqlQuery: z.string().describe("Read-only SELECT query against sofascore.* tables"),
       }),
     },
     async ({ sqlQuery }) => {
-      const cleaned = sqlQuery.trim().replace(/;+$/, "");
-      const withLimit = /\bLIMIT\s+\d+/i.test(cleaned) ? cleaned : `${cleaned} LIMIT 50`;
-      const rows = await queryReadOnly(withLimit, [], 3000);
+      const result = await executeSelfHealingReadOnlySql(sqlQuery, 8000);
       return {
-        content: [{ type: "text", text: JSON.stringify({ rowCount: rows.length, rows }, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
     },
   );

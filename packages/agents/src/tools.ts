@@ -1,11 +1,12 @@
 import { createTool } from "@anvia/core";
 import {
+  executeSelfHealingReadOnlySql,
   getPlayerReportData,
   getPrematchContext,
+  getSofascoreSchemaDictionary,
   getTeamStyleProfile,
   getUpcomingFixtures,
   loadUserMemoryFacts,
-  queryReadOnly,
   saveUserMemoryFact,
   scoutLiga1Players,
   searchRagDocuments,
@@ -181,21 +182,35 @@ export const getPlayerReportDataTool = createTool({
 /**
  * 5. Guarded Read-Only SQL Tool for Ad-Hoc Follow-up Questions
  */
+/**
+ * 5. Self-Healing Guarded Read-Only SQL Tool + Schema Introspection Tool
+ */
+export const describeSofascoreSchemaTool = createTool({
+  name: "describe_sofascore_schema",
+  description:
+    "Inspect exact column names, data types, and verified JOIN patterns for `sofascore.*` PostgreSQL tables before writing a custom SQL query.",
+  inputSchema: z.object({
+    tableName: z
+      .string()
+      .optional()
+      .describe("Optional table name filter, e.g. 'fact_incidents', 'fact_match', 'fact_upcoming_match'"),
+  }),
+  execute: async ({ tableName }) => {
+    const dict = await getSofascoreSchemaDictionary(tableName);
+    return toStrictJson(dict);
+  },
+});
+
 export const queryLiga1ReadonlySqlTool = createTool({
   name: "query_liga1_readonly_sql",
   description:
-    "Guarded read-only SELECT query tool against the PostgreSQL `sofascore` schema for unique ad-hoc follow-up questions. Restricted to SELECT-only with 8000ms timeout and LIMIT 50. Key schemas: `sofascore.fact_upcoming_match(tournament_id, season_id, match_id, match_datetime, home_team_name, away_team_name, round, status_type)`, `sofascore.fact_match(match_id, tournament_id, season_id, match_datetime, home_team_id, away_team_id, home_score, away_score, round)` (join `dim_team` for names), `sofascore.fact_incidents(match_id, player_id, incident_type, incident_class, time)` (do NOT select `detail` blob), `sofascore.dim_player(player_id, name, position)`, `sofascore.dim_team(team_id, team_name)`. Tournament IDs: 1015 (Liga 1), 17 (Premier League), 8 (LaLiga), 23 (Serie A), 35 (Bundesliga), 34 (Ligue 1), 7 (UCL).",
+    "Self-healing read-only SELECT query tool against the PostgreSQL `sofascore` schema for unique ad-hoc follow-up questions. Restricted to SELECT-only with 8000ms timeout and LIMIT 50. If a column/table name is wrong, it automatically returns `schemaHint` with exact column names so you can fix it immediately. Do NOT select `detail` JSON blobs from `fact_incidents`.",
   inputSchema: z.object({
     sqlQuery: z.string().describe("Read-only SELECT query against sofascore.*"),
   }),
   execute: async ({ sqlQuery }) => {
-    const cleaned = sqlQuery.trim().replace(/;+$/, "");
-    const withLimit = /\bLIMIT\s+\d+/i.test(cleaned) ? cleaned : `${cleaned} LIMIT 50`;
-    const rows = await queryReadOnly(withLimit, [], 8000);
-    return toStrictJson({
-      rowCount: rows.length,
-      rows: rows.slice(0, 30),
-    });
+    const result = await executeSelfHealingReadOnlySql(sqlQuery, 8000);
+    return toStrictJson(result);
   },
 });
 
@@ -286,6 +301,7 @@ export const HALFSPACE_TOOLS = [
   getPlayerReportDataTool,
   getTeamStyleProfileTool,
   searchLiga1KnowledgeRagTool,
+  describeSofascoreSchemaTool,
   queryLiga1ReadonlySqlTool,
   searchLiveWebNewsTool,
   rememberUserFactTool,

@@ -68,6 +68,120 @@ export async function queryReadOnly<T extends pg.QueryResultRow = any>(
   }
 }
 
+let cachedSofascoreSchema: Record<string, string[]> | undefined;
+
+/**
+ * Returns a cached dictionary of all `sofascore.*` tables and their exact `column_name (data_type)` lists.
+ */
+export async function getSofascoreSchemaDictionary(tableName?: string): Promise<{
+  tables: Record<string, string[]>;
+  verifiedJoinPatterns: string[];
+}> {
+  if (!cachedSofascoreSchema) {
+    const rows = await queryReadOnly<{
+      table_name: string;
+      column_name: string;
+      data_type: string;
+    }>(
+      `SELECT table_name, column_name, data_type
+       FROM information_schema.columns
+       WHERE table_schema = 'sofascore'
+       ORDER BY table_name, ordinal_position`,
+      [],
+      8000,
+    );
+    const dict: Record<string, string[]> = {};
+    for (const r of rows) {
+      const list = dict[r.table_name] ?? [];
+      list.push(`${r.column_name} (${r.data_type})`);
+      dict[r.table_name] = list;
+    }
+    cachedSofascoreSchema = dict;
+  }
+
+  const verifiedJoinPatterns = [
+    "Matches + Team Names: FROM sofascore.fact_match m JOIN sofascore.dim_team ht ON ht.team_id = m.home_team_id JOIN sofascore.dim_team at ON at.team_id = m.away_team_id",
+    "Upcoming Schedule: FROM sofascore.fact_upcoming_match WHERE status_type = 'notstarted' ORDER BY match_datetime ASC (has home_team_name & away_team_name directly)",
+    "Cards / Incidents: FROM sofascore.fact_incidents i JOIN sofascore.dim_player p ON p.player_id = i.player_id JOIN sofascore.fact_match m ON m.match_id = i.match_id (use incident_type, incident_class, time; avoid SELECT i.detail)",
+  ];
+
+  if (tableName && tableName.trim()) {
+    const clean = tableName.replace(/^sofascore\./i, "").toLowerCase().trim();
+    const matched: Record<string, string[]> = {};
+    for (const [tbl, cols] of Object.entries(cachedSofascoreSchema)) {
+      if (tbl.toLowerCase().includes(clean)) {
+        matched[tbl] = cols;
+      }
+    }
+    return {
+      tables: Object.keys(matched).length > 0 ? matched : cachedSofascoreSchema,
+      verifiedJoinPatterns,
+    };
+  }
+
+  return {
+    tables: cachedSofascoreSchema,
+    verifiedJoinPatterns,
+  };
+}
+
+/**
+ * Self-healing read-only SQL executor: on Postgres column/table errors (42703 / 42P01),
+ * automatically attaches the exact column names of referenced `sofascore.*` tables.
+ */
+export async function executeSelfHealingReadOnlySql(
+  sqlQuery: string,
+  timeoutMs = 8000,
+): Promise<{
+  ok: boolean;
+  rowCount: number;
+  rows?: any[];
+  error?: string;
+  schemaHint?: Record<string, string[]>;
+  verifiedJoinPatterns?: string[];
+}> {
+  const cleaned = sqlQuery.trim().replace(/;+$/, "");
+  const withLimit = /\bLIMIT\s+\d+/i.test(cleaned) ? cleaned : `${cleaned} LIMIT 50`;
+
+  try {
+    const rows = await queryReadOnly(withLimit, [], timeoutMs);
+    return {
+      ok: true,
+      rowCount: rows.length,
+      rows: rows.slice(0, 30),
+    };
+  } catch (err: any) {
+    const code = String(err?.code || "");
+    const message = String(err?.message || err);
+    if (code === "42703" || code === "42P01" || /does not exist/i.test(message)) {
+      try {
+        const dict = await getSofascoreSchemaDictionary();
+        const refs = Array.from(cleaned.matchAll(/sofascore\.([a-z0-9_]+)/gi)).map((m) =>
+          m[1]!.toLowerCase(),
+        );
+        const hintTables: Record<string, string[]> = {};
+        for (const tbl of refs) {
+          if (dict.tables[tbl]) hintTables[tbl] = dict.tables[tbl]!;
+        }
+        return {
+          ok: false,
+          rowCount: 0,
+          error: message,
+          schemaHint: Object.keys(hintTables).length > 0 ? hintTables : dict.tables,
+          verifiedJoinPatterns: dict.verifiedJoinPatterns,
+        };
+      } catch {
+        // fall through
+      }
+    }
+    return {
+      ok: false,
+      rowCount: 0,
+      error: message,
+    };
+  }
+}
+
 // ============================================================================
 // HYBRID RAG STORE (PostgreSQL `halfspace.rag_documents` + Local JSON Fallback)
 // ============================================================================
