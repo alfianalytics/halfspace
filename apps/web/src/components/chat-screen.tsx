@@ -7,8 +7,8 @@ import {
   MessagePrimitive,
   ThreadPrimitive,
 } from "@anvia/react-ui";
-import { rootRouteId, useRouter } from "@tanstack/react-router";
-import { Activity, Brain, ChevronDown, ChevronRight, Send, Square } from "lucide-react";
+import { rootRouteId, useBlocker, useRouter } from "@tanstack/react-router";
+import { Activity, Brain, ChevronDown, ChevronRight, Loader2, Send, Square } from "lucide-react";
 import { takePendingMessage } from "../lib/pending-message";
 import { ToolCall } from "./tool-call";
 
@@ -69,6 +69,7 @@ export function ChatScreen({ sessionId, initialMessages = [] }: ChatScreenProps)
   const router = useRouter();
   const [traces, setTraces] = useState<TraceItem[]>([]);
   const [showTraceDrawer, setShowTraceDrawer] = useState(false);
+  const [backgroundRunning, setBackgroundRunning] = useState(false);
 
   async function fetchSessionTraces() {
     try {
@@ -128,9 +129,103 @@ export function ChatScreen({ sessionId, initialMessages = [] }: ChatScreenProps)
   const streaming = chat.status === "submitted" || chat.status === "streaming";
   const latestTrace = traces[0];
 
+  // Poll backend status when returning to a session that is still running in the background
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function checkStatus() {
+      if (streaming) {
+        setBackgroundRunning(false);
+        return;
+      }
+      try {
+        const res = await fetch(`${baseUrl}/api/session/${encodeURIComponent(sessionId)}/status`);
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { isRunning: boolean };
+        if (cancelled) return;
+        setBackgroundRunning(data.isRunning);
+        if (data.isRunning) {
+          void router.invalidate();
+          timer = setTimeout(() => void checkStatus(), 2500);
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    void checkStatus();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [sessionId, streaming, router]);
+
+  async function handleStopAll() {
+    chat.stop();
+    try {
+      await fetch(`${baseUrl}/api/session/${encodeURIComponent(sessionId)}/stop`, { method: "POST" });
+      setBackgroundRunning(false);
+      await router.invalidate();
+    } catch {
+      // ignore
+    }
+  }
+
+  // Navigation Guard: Ask user "Lanjut di Background" vs "Stop & Pindah" when AI is running
+  const blocker = useBlocker({
+    shouldBlockFn: () => streaming,
+    withResolver: true,
+    enableBeforeUnload: false,
+  });
+
   return (
     <ChatProvider controller={chat}>
-      <ThreadPrimitive.Root className="flex flex-col h-full w-full bg-[#0F172A]">
+      <ThreadPrimitive.Root className="relative flex flex-col h-full w-full bg-[#0F172A]">
+        {/* Navigation Confirmation Modal when AI is still running */}
+        {blocker.status === "blocked" && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+            <div className="w-full max-w-md border border-[#334155] bg-[#0F172A] p-5 space-y-4 shadow-2xl">
+              <div className="space-y-1.5 border-b border-[#334155] pb-3">
+                <div className="font-tech text-[10px] uppercase tracking-widest text-[#38BDF8]">
+                  Active Run Confirmation
+                </div>
+                <h3 className="font-editorial text-lg font-bold text-[#F8FAFC]">
+                  AI masih berjalan di sesi ini
+                </h3>
+                <p className="text-xs text-[#94A3B8] leading-relaxed">
+                  Proses analisis atau simulasi belum selesai. Apakah kamu ingin tetap menjalankannya di background (hasil tersimpan otomatis saat kamu kembali) atau menghentikannya sekarang?
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => blocker.reset()}
+                  className="px-3 py-1.5 border border-[#334155] bg-[#0B1120] hover:border-[#94A3B8] text-xs font-medium text-[#CBD5E1] cursor-pointer transition-colors"
+                >
+                  Tetap di Sini
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleStopAll().then(() => blocker.proceed());
+                  }}
+                  className="px-3 py-1.5 border border-[#FF6350]/60 bg-[#FF6350]/15 hover:bg-[#FF6350] text-xs font-bold text-[#FF6350] hover:text-[#0F172A] cursor-pointer transition-colors"
+                >
+                  Stop &amp; Pindah
+                </button>
+                <button
+                  type="button"
+                  onClick={() => blocker.proceed()}
+                  className="px-3.5 py-1.5 bg-[#6EE7B7] hover:bg-[#34D399] text-xs font-bold text-[#0F172A] cursor-pointer transition-colors"
+                >
+                  Lanjut di Background
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {/* Editorial Top Session Header */}
         <header className="flex items-center justify-between px-6 py-3 border-b border-[#334155] bg-[#0B1120] shrink-0">
           <div className="flex items-center gap-3">
@@ -189,6 +284,24 @@ export function ChatScreen({ sessionId, initialMessages = [] }: ChatScreenProps)
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Background Running Banner (when returning to a session still running on server) */}
+        {backgroundRunning && !streaming && (
+          <div className="px-6 py-2 border-b border-[#38BDF8]/40 bg-[#38BDF8]/10 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 font-tech text-[11px] text-[#38BDF8]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>AI MASIH BERJALAN DI BACKGROUND... MENYINKRONKAN HASIL OTOMATIS</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleStopAll()}
+              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#FF6350] hover:bg-[#F87171] text-[#0F172A] font-tech text-[10px] font-bold cursor-pointer"
+            >
+              <Square className="w-3 h-3 fill-current" />
+              STOP
+            </button>
           </div>
         )}
 

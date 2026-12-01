@@ -213,6 +213,12 @@ app.get("/api/traces", (c) => {
   return c.json({ traces: getRecentTraces(sessionId) });
 });
 
+// Active background chat runs per sessionId (supports "Continue in Background" on route change)
+const activeSessionRuns = new Map<
+  string,
+  { abortController: AbortController; startedAt: number }
+>();
+
 // Anvia Streaming Chat Endpoint (`POST /api/chat`)
 app.post("/api/chat", async (c) => {
   const rawBody = await c.req.json();
@@ -231,7 +237,17 @@ app.post("/api/chat", async (c) => {
     c.req.query("model") ||
     DEFAULT_MODEL_ID;
 
-  const events = agentToClientStream({
+  // Cancel any stale run for the exact same sessionId
+  const prevRun = activeSessionRuns.get(sessionId);
+  if (prevRun) {
+    prevRun.abortController.abort();
+    activeSessionRuns.delete(sessionId);
+  }
+
+  const abortController = new AbortController();
+  activeSessionRuns.set(sessionId, { abortController, startedAt: Date.now() });
+
+  const sourceEvents = agentToClientStream({
     events: runHalfspaceAgent({
       messages: body.messages,
       memory: {
@@ -239,16 +255,74 @@ app.post("/api/chat", async (c) => {
         session: { sessionId, userId: "default-user" },
       },
       modelId,
+      abortSignal: abortController.signal,
     }),
   });
+
+  // Decoupled background pump: keeps draining the agent stream to completion
+  // even if the browser navigates away ("Lanjut di Background"), unless explicitly stopped.
+  const iterator = sourceEvents[Symbol.asyncIterator]();
+  const events: AsyncIterable<any> = {
+    [Symbol.asyncIterator]() {
+      return {
+        async next() {
+          const step = await iterator.next();
+          if (step.done) {
+            if (activeSessionRuns.get(sessionId)?.abortController === abortController) {
+              activeSessionRuns.delete(sessionId);
+            }
+          }
+          return step;
+        },
+        async return() {
+          // Client disconnected (e.g. navigated away). Continue draining in background!
+          void (async () => {
+            try {
+              while (!abortController.signal.aborted) {
+                const res = await iterator.next();
+                if (res.done) break;
+              }
+            } catch {
+              // ignore aborted/background stream error
+            } finally {
+              if (activeSessionRuns.get(sessionId)?.abortController === abortController) {
+                activeSessionRuns.delete(sessionId);
+              }
+            }
+          })();
+          return { value: undefined, done: true };
+        },
+      };
+    },
+  };
 
   return createClientStreamResponse({ events });
 });
 
-// Session History Endpoints
+// Session History & Background Run Status Endpoints
 app.get("/api/session", async (c) => {
   const sessions = await memoryStore.listSessions(50);
   return c.json({ sessions });
+});
+
+app.get("/api/session/:id/status", (c) => {
+  const id = c.req.param("id");
+  const run = activeSessionRuns.get(id);
+  return c.json({
+    isRunning: Boolean(run),
+    startedAt: run?.startedAt ?? null,
+  });
+});
+
+app.post("/api/session/:id/stop", (c) => {
+  const id = c.req.param("id");
+  const run = activeSessionRuns.get(id);
+  if (run) {
+    run.abortController.abort();
+    activeSessionRuns.delete(id);
+    return c.json({ stopped: true });
+  }
+  return c.json({ stopped: false });
 });
 
 app.get("/api/session/:id", async (c) => {
