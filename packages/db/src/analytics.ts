@@ -1159,6 +1159,74 @@ export async function getPrematchContext(input: {
 }
 
 /**
+ * Compute exact current league standings table directly from `sofascore.fact_match`.
+ */
+export async function getLeagueStandings(leagueInput?: string | number, seasonInput?: string | number) {
+  const { tournamentId, tournamentName, seasonId, seasonKey } = resolveLeagueAndSeason(
+    leagueInput ?? 1015,
+    seasonInput ?? "26/27",
+  );
+
+  const rows = await queryReadOnly(
+    `
+    WITH played_matches AS (
+      SELECT m.home_team_id AS team_id, m.home_score::int AS gf, m.away_score::int AS ga
+      FROM sofascore.fact_match m
+      WHERE m.tournament_id = $1 AND m.season_id = $2 AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+      UNION ALL
+      SELECT m.away_team_id AS team_id, m.away_score::int AS gf, m.home_score::int AS ga
+      FROM sofascore.fact_match m
+      WHERE m.tournament_id = $1 AND m.season_id = $2 AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+    )
+    SELECT
+      t.team_id,
+      t.team_name,
+      COUNT(*)::int AS played,
+      SUM(CASE WHEN pm.gf > pm.ga THEN 1 ELSE 0 END)::int AS won,
+      SUM(CASE WHEN pm.gf = pm.ga THEN 1 ELSE 0 END)::int AS drawn,
+      SUM(CASE WHEN pm.gf < pm.ga THEN 1 ELSE 0 END)::int AS lost,
+      SUM(pm.gf)::int AS gf,
+      SUM(pm.ga)::int AS ga,
+      SUM(pm.gf - pm.ga)::int AS gd,
+      SUM(CASE WHEN pm.gf > pm.ga THEN 3 WHEN pm.gf = pm.ga THEN 1 ELSE 0 END)::int AS pts
+    FROM played_matches pm
+    JOIN sofascore.dim_team t ON t.team_id = pm.team_id
+    GROUP BY t.team_id, t.team_name
+    ORDER BY pts DESC, gd DESC, gf DESC, t.team_name ASC;
+    `,
+    [tournamentId, seasonId],
+  );
+
+  const teamCount = rows.length;
+  const totalSeasonMatchesPerTeam = teamCount > 1 ? (teamCount - 1) * 2 : 34;
+
+  return {
+    leagueName: tournamentName,
+    tournamentId,
+    season: seasonKey,
+    teamCount,
+    totalSeasonMatchesPerTeam,
+    standings: rows.map((r, idx) => {
+      const played = Number(r.played ?? 0);
+      return {
+        rank: idx + 1,
+        teamId: Number(r.team_id),
+        teamName: String(r.team_name),
+        played,
+        remainingMatches: Math.max(0, totalSeasonMatchesPerTeam - played),
+        won: Number(r.won ?? 0),
+        drawn: Number(r.drawn ?? 0),
+        lost: Number(r.lost ?? 0),
+        gf: Number(r.gf ?? 0),
+        ga: Number(r.ga ?? 0),
+        gd: Number(r.gd ?? 0),
+        pts: Number(r.pts ?? 0),
+      };
+    }),
+  };
+}
+
+/**
  * Query upcoming matches from `sofascore.fact_upcoming_match` across all 7 active leagues or for a specific club.
  */
 export async function getUpcomingFixtures(options?: {

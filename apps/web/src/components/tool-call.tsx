@@ -40,6 +40,7 @@ function getToolLabel(toolName: string) {
   if (toolName === "scout_players") return "PostgreSQL MCP · Player Scouting & Peer Quadrant";
   if (toolName === "get_prematch_context") return "PostgreSQL + RAG MCP · Pre-Match & Predicted XI";
   if (toolName === "get_upcoming_fixtures") return "PostgreSQL MCP · Upcoming Matchweek Schedule";
+  if (toolName === "get_league_standings") return "PostgreSQL MCP · Live League Standings";
   if (toolName === "get_player_report_data") return "PostgreSQL MCP · Player Scouting & 2-Season Evolution";
   if (toolName === "get_team_style_profile")
     return "PostgreSQL MCP · Team Style, Strengths/Weaknesses & Key Players";

@@ -61,6 +61,11 @@ def main():
         user_code = f.read()
     with open(sys.argv[2], "r", encoding="utf-8") as f:
         data_obj = json.load(f)
+    if isinstance(data_obj, str):
+        try:
+            data_obj = json.loads(data_obj)
+        except Exception:
+            pass
 
     validate_ast(user_code)
 
@@ -69,10 +74,10 @@ def main():
         "__builtins__": {
             "abs": abs, "all": all, "any": any, "bool": bool, "dict": dict,
             "enumerate": enumerate, "filter": filter, "float": float, "int": int,
-            "len": len, "list": list, "map": map, "max": max, "min": min,
-            "pow": pow, "print": print, "range": range, "round": round,
-            "set": set, "sorted": sorted, "str": str, "sum": sum, "tuple": tuple,
-            "zip": zip, "__import__": __import__,
+            "isinstance": isinstance, "len": len, "list": list, "map": map,
+            "max": max, "min": min, "pow": pow, "print": print, "range": range,
+            "round": round, "set": set, "sorted": sorted, "str": str, "sum": sum,
+            "tuple": tuple, "type": type, "zip": zip, "__import__": __import__,
         },
         "DATA": data_obj,
         "RESULT": None,

@@ -1,6 +1,7 @@
 import { createTool } from "@anvia/core";
 import {
   executeSelfHealingReadOnlySql,
+  getLeagueStandings,
   getPlayerReportData,
   getPrematchContext,
   getSofascoreSchemaDictionary,
@@ -316,10 +317,31 @@ export const runPythonAnalyticsSandboxTool = createTool({
   },
 });
 
+/**
+ * 3c. League Standings Table Tool (`get_league_standings`)
+ */
+export const getLeagueStandingsTool = createTool({
+  name: "get_league_standings",
+  description:
+    "Compute the exact current league standings table (rank, teamName, played, remainingMatches, won, drawn, lost, gf, ga, gd, pts) directly from `sofascore.fact_match` for any of the 8 supported leagues (Liga 1, Premier League, LaLiga, Serie A, Bundesliga, Ligue 1, UCL, Championship). Always use this before running relegation/title Monte Carlo simulations.",
+  inputSchema: z.object({
+    league: z
+      .string()
+      .optional()
+      .describe("League name: 'Liga 1' (default), 'Premier League', 'LaLiga', 'Serie A', 'Bundesliga', 'Ligue 1', 'UCL'"),
+    season: z.string().optional().describe("Season: 26/27 (default), 25/26, or 24/25"),
+  }),
+  execute: async ({ league, season }) => {
+    const res = await getLeagueStandings(league, season);
+    return toStrictJson(res);
+  },
+});
+
 export const HALFSPACE_TOOLS = [
   scoutPlayersTool,
   getPrematchContextTool,
   getUpcomingFixturesTool,
+  getLeagueStandingsTool,
   getPlayerReportDataTool,
   getTeamStyleProfileTool,
   searchLiga1KnowledgeRagTool,

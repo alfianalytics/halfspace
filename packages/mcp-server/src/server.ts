@@ -1,5 +1,6 @@
 import {
   executeSelfHealingReadOnlySql,
+  getLeagueStandings,
   getPlayerReportData,
   getPrematchContext,
   getSofascoreSchemaDictionary,
@@ -97,6 +98,26 @@ export function createLiga1McpServer() {
       });
       return {
         content: [{ type: "text", text: JSON.stringify({ count: fixtures.length, fixtures }, null, 2) }],
+      };
+    },
+  );
+
+  // 2c. get_league_standings
+  server.registerTool(
+    "get_league_standings",
+    {
+      title: "Get Exact Current League Standings Table",
+      description:
+        "Compute the exact current league standings table (rank, teamName, played, remainingMatches, won, drawn, lost, gf, ga, gd, pts) directly from `sofascore.fact_match`.",
+      inputSchema: z.object({
+        league: z.string().optional().describe("League name: 'Liga 1' (default), 'Premier League', 'LaLiga', 'Serie A', 'Bundesliga', 'Ligue 1', 'UCL'"),
+        season: z.string().optional().describe("Season: 26/27 (default), 25/26, or 24/25"),
+      }),
+    },
+    async ({ league, season }) => {
+      const result = await getLeagueStandings(league, season);
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
     },
   );

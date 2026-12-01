@@ -41,6 +41,7 @@ export function createHalfspaceAgent(options?: {
   return new Agent({
     id: "halfspace-liga1-analyst",
     model: getModel(modelId),
+    temperature: 0.1,
     instructions: fullInstructions,
     tools: [...HALFSPACE_TOOLS],
     mcpServers: options?.mcpServers,
