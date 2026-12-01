@@ -8,3 +8,5 @@ dist/
 .local-rag-store.json
 .sessions-memory.json
 .user-memory.json
+.vps-creds.local.json
+.vps-creds.json

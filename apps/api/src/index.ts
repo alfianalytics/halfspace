@@ -1,4 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { agentToClientStream, parseClientStreamRequest } from "@anvia/client";
 import { createClientStreamResponse } from "@anvia/server";
 import {
@@ -46,16 +50,24 @@ app.use(
   }),
 );
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WEB_DIST_DIR = path.resolve(__dirname, "../../web/dist");
+const HAS_WEB_DIST = fs.existsSync(path.join(WEB_DIST_DIR, "index.html"));
+
 // Health & Metadata
-app.get("/", (c) =>
-  c.json({
-    name: "halfspace-api",
-    product: "Halfspace — Football Intelligence & Visual Studio",
-    status: "ok",
-    lastNewsSyncDate: getLastNewsSyncDate() || "2026-11-28",
-    mcpEndpoint: "/mcp",
-  }),
-);
+const healthPayload = () => ({
+  name: "halfspace-api",
+  product: "Halfspace — Football Intelligence & Visual Studio",
+  status: "ok",
+  lastNewsSyncDate: getLastNewsSyncDate() || "2026-11-28",
+  mcpEndpoint: "/mcp",
+  webBundleServed: HAS_WEB_DIST,
+});
+
+app.get("/api/health", (c) => c.json(healthPayload()));
+if (!HAS_WEB_DIST) {
+  app.get("/", (c) => c.json(healthPayload()));
+}
 
 // Available Models
 app.get("/api/models", (c) =>
@@ -343,6 +355,15 @@ app.delete("/api/session/:id", async (c) => {
 // Mount MCP Producer Server at `/mcp` (`liga1-intelligence-mcp`)
 const mcpHandler = createMcpHandler(() => createLiga1McpServer());
 app.all("/mcp", (c) => mcpHandler.fetch(c.req.raw));
+
+// Serve built React SPA (`apps/web/dist`) in production single-origin container
+if (HAS_WEB_DIST) {
+  app.use("/assets/*", serveStatic({ root: path.relative(process.cwd(), WEB_DIST_DIR) }));
+  app.get("*", (c) => {
+    const html = fs.readFileSync(path.join(WEB_DIST_DIR, "index.html"), "utf8");
+    return c.html(html);
+  });
+}
 
 const port = Number(process.env.PORT ?? 8000);
 

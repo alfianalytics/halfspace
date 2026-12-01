@@ -1,0 +1,11 @@
+node_modules
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+.vps-creds*
+*.log
+.local-rag-store.json
+.sessions-memory.json
+.user-memory.json

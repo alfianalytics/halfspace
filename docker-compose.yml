@@ -1,0 +1,12 @@
+services:
+  halfspace:
+    build: .
+    container_name: halfspace-app
+    restart: always
+    ports:
+      - "8100:8000"
+    env_file:
+      - .env
+    environment:
+      - PORT=8000
+      - NODE_ENV=production
