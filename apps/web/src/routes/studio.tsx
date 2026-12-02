@@ -16,6 +16,7 @@ import {
   PeerComparisonCard,
   PlayerRankingCard,
   PlayerScoutingCard,
+  RadarComparisonCard,
   TeamScatterCard,
   TeamStyleProfileCard,
 } from "../components/reports/visual-cards";
@@ -77,9 +78,11 @@ type StudioLevel = "team" | "player";
 type TemplateKey =
   | "team_style"
   | "team_scatter"
+  | "team_radar"
   | "player_card"
   | "player_scatter"
-  | "player_ranking";
+  | "player_ranking"
+  | "player_radar";
 
 const PLAYER_METRIC_PRESETS: Record<string, { label: string; keys: string[] }> = {
   balanced: {
@@ -183,6 +186,8 @@ function VisualStudioPage() {
   const [playerYMetric, setPlayerYMetric] = useState("padjInterceptions");
   const [rankingMetricKey, setRankingMetricKey] = useState("nonPenXgPer90");
   const [rankingLimit, setRankingLimit] = useState<number>(15);
+  const [compareTeamName, setCompareTeamName] = useState("Borneo FC Samarinda");
+  const [comparePlayerId, setComparePlayerId] = useState<number | undefined>(undefined);
 
   // Rendered Card Output
   const [activeCard, setActiveCard] = useState<any | null>(null);
@@ -228,6 +233,9 @@ function VisualStudioPage() {
           const pExists = data.players.some((p) => p.playerId === selectedPlayerId);
           if (!pExists) {
             setSelectedPlayerId(data.players[0]!.playerId);
+          }
+          if (!comparePlayerId || !data.players.some((p) => p.playerId === comparePlayerId)) {
+            setComparePlayerId((data.players[1] ?? data.players[0])!.playerId);
           }
         }
       } catch {
@@ -314,6 +322,22 @@ function VisualStudioPage() {
             limit: String(rankingLimit),
           });
           url = `${baseUrl}/api/studio/player-ranking?${params.toString()}`;
+        } else if (template === "team_radar") {
+          const params = new URLSearchParams({
+            entityType: "team",
+            league: leagueName,
+            season,
+            names: [selectedTeamName, compareTeamName].filter(Boolean).join(","),
+          });
+          url = `${baseUrl}/api/studio/radar?${params.toString()}`;
+        } else if (template === "player_radar") {
+          const params = new URLSearchParams({
+            entityType: "player",
+            league: leagueName,
+            season,
+            ids: [selectedPlayerId, comparePlayerId].filter(Boolean).join(","),
+          });
+          url = `${baseUrl}/api/studio/radar?${params.toString()}`;
         }
 
         const res = await fetch(url);
@@ -358,6 +382,8 @@ function VisualStudioPage() {
     playerYMetric,
     rankingMetricKey,
     rankingLimit,
+    compareTeamName,
+    comparePlayerId,
   ]);
 
   const currentLeagueObj = useMemo(
@@ -552,6 +578,18 @@ function VisualStudioPage() {
               <Users className="w-3.5 h-3.5" />
               Club 2D Tactical Matrix (X/Y Scatter)
             </button>
+            <button
+              type="button"
+              onClick={() => setTemplate("team_radar")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 border text-xs font-semibold transition-colors cursor-pointer ${
+                template === "team_radar"
+                  ? "border-[#6EE7B7] bg-[#6EE7B7]/15 text-[#6EE7B7]"
+                  : "border-[#334155] text-[#94A3B8] hover:text-[#F8FAFC]"
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              Club Head-to-Head Radar
+            </button>
           </>
         ) : (
           <>
@@ -565,7 +603,7 @@ function VisualStudioPage() {
               }`}
             >
               <UserCheck className="w-3.5 h-3.5" />
-              Player Percentile &amp; 2-Season Evolution Card
+              Player Percentile &amp; Pizza Chart
             </button>
             <button
               type="button"
@@ -590,6 +628,18 @@ function VisualStudioPage() {
             >
               <Trophy className="w-3.5 h-3.5" />
               Custom Metric Leaderboard
+            </button>
+            <button
+              type="button"
+              onClick={() => setTemplate("player_radar")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 border text-xs font-semibold transition-colors cursor-pointer ${
+                template === "player_radar"
+                  ? "border-[#38BDF8] bg-[#38BDF8]/15 text-[#38BDF8]"
+                  : "border-[#334155] text-[#94A3B8] hover:text-[#F8FAFC]"
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              Player Head-to-Head Radar
             </button>
           </>
         )}
@@ -900,6 +950,82 @@ function VisualStudioPage() {
                 </div>
               )}
 
+              {/* TEAM RADAR CONTROLS */}
+              {template === "team_radar" && (
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="block font-tech text-[10px] uppercase tracking-widest text-[#6EE7B7]">
+                      Klub Utama
+                    </label>
+                    <select
+                      value={selectedTeamName}
+                      onChange={(e) => setSelectedTeamName(e.target.value)}
+                      className="w-full bg-[#0F172A] border border-[#334155] px-3 py-2 text-xs text-[#F8FAFC]"
+                    >
+                      {(options?.teams ?? []).map((t) => (
+                        <option key={t.teamId} value={t.teamName}>
+                          {t.teamName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block font-tech text-[10px] uppercase tracking-widest text-[#38BDF8]">
+                      Klub Pembanding
+                    </label>
+                    <select
+                      value={compareTeamName}
+                      onChange={(e) => setCompareTeamName(e.target.value)}
+                      className="w-full bg-[#0F172A] border border-[#334155] px-3 py-2 text-xs text-[#F8FAFC]"
+                    >
+                      {(options?.teams ?? []).map((t) => (
+                        <option key={t.teamId} value={t.teamName}>
+                          {t.teamName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {/* PLAYER RADAR CONTROLS */}
+              {template === "player_radar" && (
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="block font-tech text-[10px] uppercase tracking-widest text-[#6EE7B7]">
+                      Pemain 1
+                    </label>
+                    <select
+                      value={selectedPlayerId ?? ""}
+                      onChange={(e) => setSelectedPlayerId(Number(e.target.value))}
+                      className="w-full bg-[#0F172A] border border-[#334155] px-3 py-2 text-xs text-[#F8FAFC]"
+                    >
+                      {(options?.players ?? []).slice(0, 150).map((p) => (
+                        <option key={p.playerId} value={p.playerId}>
+                          {p.playerName} — {p.teamName} ({p.position})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block font-tech text-[10px] uppercase tracking-widest text-[#38BDF8]">
+                      Pemain 2 (Pembanding)
+                    </label>
+                    <select
+                      value={comparePlayerId ?? ""}
+                      onChange={(e) => setComparePlayerId(Number(e.target.value))}
+                      className="w-full bg-[#0F172A] border border-[#334155] px-3 py-2 text-xs text-[#F8FAFC]"
+                    >
+                      {(options?.players ?? []).slice(0, 150).map((p) => (
+                        <option key={p.playerId} value={p.playerId}>
+                          {p.playerName} — {p.teamName} ({p.position})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
               {/* PLAYER SCATTER & PLAYER RANKING SHARED + SPECIFIC CONTROLS */}
               {(template === "player_scatter" || template === "player_ranking") && (
                 <div className="space-y-4">
@@ -1097,6 +1223,7 @@ function VisualStudioPage() {
               {activeCard.cardType === "player_scouting" && <PlayerScoutingCard card={activeCard} />}
               {activeCard.cardType === "peer_comparison" && <PeerComparisonCard card={activeCard} />}
               {activeCard.cardType === "player_ranking" && <PlayerRankingCard card={activeCard} />}
+              {activeCard.cardType === "radar_comparison" && <RadarComparisonCard card={activeCard} />}
             </div>
           ) : null}
         </div>

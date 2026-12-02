@@ -13,6 +13,7 @@ import {
   runHybridNewsSyncWorkflow,
 } from "@halfspace/agents";
 import {
+  buildRadarComparison,
   buildStudioPlayerCard,
   buildStudioPlayerRanking,
   buildStudioPlayerScatter,
@@ -200,6 +201,20 @@ app.get("/api/studio/team-scatter", async (c) => {
     situation,
     focalTeamId,
   });
+  return c.json({ card });
+});
+
+app.get("/api/studio/radar", async (c) => {
+  const entityType = (c.req.query("entityType") as "player" | "team") || "player";
+  const league = c.req.query("league") || "Liga 1";
+  const season = c.req.query("season") || "26/27";
+  const idsParam = c.req.query("ids");
+  const namesParam = c.req.query("names");
+  const ids = idsParam ? idsParam.split(",").map(Number).filter(Number.isFinite) : undefined;
+  const names = namesParam ? namesParam.split(",").filter(Boolean) : undefined;
+
+  const card = await buildRadarComparison({ entityType, ids, names, league, season });
+  if (!card) return c.json({ error: "Could not build radar comparison" }, 404);
   return c.json({ card });
 });
 

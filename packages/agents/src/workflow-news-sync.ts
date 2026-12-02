@@ -1,8 +1,10 @@
 import {
+  CustomVisualHtmlCardSchema,
   getLastNewsSyncDate,
   PeerComparisonCardSchema,
   PlayerScoutingCardSchema,
   PrematchLineupCardSchema,
+  RadarComparisonCardSchema,
   TeamStyleProfileCardSchema,
   type RagDocument,
   upsertRagDocuments,
@@ -103,7 +105,13 @@ export function runPreflightWorkflow(userPrompt: string): {
  * WORKFLOW STEP 2: Deterministic Visual Report Schema Validator
  */
 export function validateVisualCardPayload(
-  type: "player_scouting" | "prematch_lineup" | "peer_comparison" | "team_style_profile",
+  type:
+    | "player_scouting"
+    | "prematch_lineup"
+    | "peer_comparison"
+    | "team_style_profile"
+    | "radar_comparison"
+    | "custom_visual_html",
   payload: unknown,
 ) {
   if (type === "player_scouting") {
@@ -114,6 +122,12 @@ export function validateVisualCardPayload(
   }
   if (type === "team_style_profile") {
     return TeamStyleProfileCardSchema.parse(payload);
+  }
+  if (type === "radar_comparison") {
+    return RadarComparisonCardSchema.parse(payload);
+  }
+  if (type === "custom_visual_html") {
+    return CustomVisualHtmlCardSchema.parse(payload);
   }
   return PeerComparisonCardSchema.parse(payload);
 }

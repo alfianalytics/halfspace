@@ -258,6 +258,7 @@ export const PlayerScoutingCardSchema = z.object({
   peerCount: z.number(),
   metrics: z.array(MetricItemSchema),
   tacticalSummary: z.string(),
+  chartStyle: z.enum(["bars", "pizza"]).optional(),
 });
 
 export type PlayerScoutingCardData = z.infer<typeof PlayerScoutingCardSchema>;
@@ -492,6 +493,47 @@ export const TeamScatterCardSchema = z.object({
 });
 
 export type TeamScatterCardData = z.infer<typeof TeamScatterCardSchema>;
+
+// 7. Radar / Spider Comparison Visual Card (2-3 Players or 2-3 Clubs)
+export const RadarComparisonCardSchema = z.object({
+  cardType: z.literal("radar_comparison"),
+  entityType: z.enum(["player", "team"]),
+  title: z.string(),
+  subtitle: z.string(),
+  leagueName: z.string(),
+  season: z.string(),
+  axes: z.array(
+    z.object({
+      key: z.string(),
+      label: z.string(),
+      code: z.string(),
+    }),
+  ),
+  entities: z.array(
+    z.object({
+      id: z.number(),
+      name: z.string(),
+      shortName: z.string(),
+      subtitle: z.string(),
+      color: z.string(),
+      percentiles: z.array(z.number()),
+      values: z.array(z.number()),
+    }),
+  ),
+});
+
+export type RadarComparisonCardData = z.infer<typeof RadarComparisonCardSchema>;
+
+// 8. Dynamic Generative Custom Visual HTML/SVG Card
+export const CustomVisualHtmlCardSchema = z.object({
+  cardType: z.literal("custom_visual_html"),
+  title: z.string(),
+  subtitle: z.string().optional(),
+  html: z.string(),
+  heightPx: z.number().optional(),
+});
+
+export type CustomVisualHtmlCardData = z.infer<typeof CustomVisualHtmlCardSchema>;
 
 // Rag Document Chunk Schema
 export const RagDocumentSchema = z.object({

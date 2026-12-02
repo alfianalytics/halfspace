@@ -8,6 +8,7 @@ import {
   type PeerComparisonCardData,
   type PlayerRankingCardData,
   type PlayerScoutingCardData,
+  type RadarComparisonCardData,
   type TeamScatterCardData,
   type TeamStyleProfileCardData,
 } from "./schemas.js";
@@ -1018,6 +1019,150 @@ export async function buildStudioTeamScatter(options: {
       xPercentile: r.percentiles[xDef.id] ?? 50,
       yValue: r.displayValues[yDef.id] ?? 0,
       yPercentile: r.percentiles[yDef.id] ?? 50,
+    })),
+  };
+}
+
+/**
+ * Builds a multi-entity Radar / Spider Comparison Card for 2-3 Players or 2-3 Clubs.
+ */
+export async function buildRadarComparison(options: {
+  entityType: "player" | "team";
+  names?: string[];
+  ids?: number[];
+  league?: string;
+  season?: string;
+  metricKeys?: string[];
+}): Promise<RadarComparisonCardData | null> {
+  const curr = resolveLeagueAndSeason(options.league, options.season ?? "26/27");
+  const palette = ["#6EE7B7", "#38BDF8", "#FF6350"];
+
+  if (options.entityType === "team") {
+    const allStyles = await fetchLeagueTeamStyles(curr.tournamentId, curr.seasonKey);
+    const allRows = allStyles.filter((s) => s.situation === "All");
+    if (allRows.length === 0) return null;
+
+    const matched: ComputedTeamSituationRow[] = [];
+    for (const id of options.ids ?? []) {
+      const found = allRows.find((r) => r.teamId === id);
+      if (found && !matched.some((m) => m.teamId === found.teamId)) matched.push(found);
+    }
+    for (const q of options.names ?? []) {
+      const ql = q.toLowerCase().trim();
+      const found = allRows.find(
+        (r) => r.teamName.toLowerCase().includes(ql) || r.teamShortName.toLowerCase().includes(ql),
+      );
+      if (found && !matched.some((m) => m.teamId === found.teamId)) matched.push(found);
+    }
+    if (matched.length < 2) {
+      for (const r of allRows) {
+        if (!matched.some((m) => m.teamId === r.teamId)) matched.push(r);
+        if (matched.length >= 2) break;
+      }
+    }
+    const chosen = matched.slice(0, 3);
+
+    const defaultIds = [
+      "possession",
+      "field_tilt_3rd_passes",
+      "open_play_attack",
+      "set_piece_attack",
+      "press_resistance",
+      "forward_press_w_am_f",
+      "open_play_defence",
+      "set_piece_defence",
+    ];
+    const axisDefs = (
+      options.metricKeys && options.metricKeys.length >= 4
+        ? TEAM_METRIC_CATALOG.filter((m) => options.metricKeys!.includes(m.id))
+        : TEAM_METRIC_CATALOG.filter((m) => defaultIds.includes(m.id))
+    ).slice(0, 10);
+
+    return {
+      cardType: "radar_comparison",
+      entityType: "team",
+      title: `${chosen.map((c) => c.teamShortName).join(" vs ")} — Tactical Radar`,
+      subtitle: `${curr.tournamentName} ${curr.seasonKey} • Percentile Comparison (P0–P100)`,
+      leagueName: curr.tournamentName,
+      season: curr.seasonKey,
+      axes: axisDefs.map((a) => ({ key: a.id, label: a.label, code: a.technicalFormula })),
+      entities: chosen.map((t, idx) => ({
+        id: t.teamId,
+        name: t.teamName,
+        shortName: t.teamShortName,
+        subtitle: `${t.matches} matches`,
+        color: palette[idx % palette.length]!,
+        percentiles: axisDefs.map((a) => t.percentiles[a.id] ?? 50),
+        values: axisDefs.map((a) => t.displayValues[a.id] ?? 0),
+      })),
+    };
+  }
+
+  // Player Radar Comparison
+  const cohort = await fetchSeasonPlayerCohort(curr.seasonKey, curr.tournamentId);
+  const minMins = curr.isOngoing ? 180 : 450;
+  const matchedPlayers: RawAggregatedPlayer[] = [];
+
+  for (const id of options.ids ?? []) {
+    const found = cohort.find((p) => p.playerId === id);
+    if (found && !matchedPlayers.some((m) => m.playerId === found.playerId)) matchedPlayers.push(found);
+  }
+  for (const q of options.names ?? []) {
+    const ql = q.toLowerCase().trim();
+    const found = cohort
+      .filter((p) => p.playerName.toLowerCase().includes(ql) || p.shortName.toLowerCase().includes(ql))
+      .sort((a, b) => b.minutesPlayed - a.minutesPlayed)[0];
+    if (found && !matchedPlayers.some((m) => m.playerId === found.playerId)) matchedPlayers.push(found);
+  }
+  if (matchedPlayers.length < 2) {
+    for (const p of cohort.filter((x) => x.minutesPlayed >= minMins)) {
+      if (!matchedPlayers.some((m) => m.playerId === p.playerId)) matchedPlayers.push(p);
+      if (matchedPlayers.length >= 2) break;
+    }
+  }
+  const chosen = matchedPlayers.slice(0, 3);
+  if (chosen.length === 0) return null;
+
+  const refPos = chosen[0]!.primaryPosition;
+  const peers = cohort.filter((p) => p.minutesPlayed >= minMins && matchesPosGroup(p, refPos));
+  const safePeers = peers.length >= 5 ? peers : cohort.filter((p) => p.minutesPlayed >= minMins);
+
+  const defaultPlayerKeys = [
+    "nonPenXgPer90",
+    "shotsPer90",
+    "expectedAssistsPer90",
+    "keyPassesPer90",
+    "accuratePassesPer90",
+    "accurateLongBallsPer90",
+    "successfulDribblesPer90",
+    "padjTotalDefense",
+  ];
+  const axisDefs = (
+    options.metricKeys && options.metricKeys.length >= 4
+      ? PLAYER_METRIC_CATALOG.filter((m) => options.metricKeys!.includes(m.key))
+      : PLAYER_METRIC_CATALOG.filter((m) => defaultPlayerKeys.includes(m.key))
+  ).slice(0, 10);
+
+  return {
+    cardType: "radar_comparison",
+    entityType: "player",
+    title: `${chosen.map((c) => c.shortName).join(" vs ")} — Scouting Radar`,
+    subtitle: `${curr.tournamentName} ${curr.seasonKey} • Benchmark: ${safePeers.length} ${refPos} Peers`,
+    leagueName: curr.tournamentName,
+    season: curr.seasonKey,
+    axes: axisDefs.map((a) => ({ key: a.key, label: a.tacticalLabel, code: a.technicalCode })),
+    entities: chosen.map((p, idx) => ({
+      id: p.playerId,
+      name: p.playerName,
+      shortName: p.shortName,
+      subtitle: `${p.teamName} (${p.primaryPosition}, ${p.minutesPlayed}m)`,
+      color: palette[idx % palette.length]!,
+      percentiles: axisDefs.map((a) => {
+        const val = Number((p as any)[a.key] ?? 0);
+        const peerVals = safePeers.map((x) => Number((x as any)[a.key] ?? 0));
+        return pctRank(val, peerVals);
+      }),
+      values: axisDefs.map((a) => num((p as any)[a.key] ?? 0, 2)),
     })),
   };
 }

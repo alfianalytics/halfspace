@@ -1,5 +1,6 @@
 import { createTool } from "@anvia/core";
 import {
+  buildRadarComparison,
   executeSelfHealingReadOnlySql,
   getLeagueStandings,
   getPlayerReportData,
@@ -167,13 +168,20 @@ export const getPlayerReportDataTool = createTool({
       .describe("League name: 'Liga 1' (default), 'Premier League', 'LaLiga', 'Serie A', 'Bundesliga', 'Ligue 1', 'UCL'"),
     seasonA: z.string().optional().describe("Current/target season, default 26/27"),
     seasonB: z.string().optional().describe("Comparison season for 2-season evolution, default 25/26"),
+    chartStyle: z
+      .enum(["bars", "pizza"])
+      .optional()
+      .describe("Visual style: 'bars' (default) or 'pizza' (polar percentile pizza chart)"),
   }),
   execute: async (args) => {
     const result = await getPlayerReportData(args);
     if (!result.found || !result.card) {
       return toStrictJson(result);
     }
-    const validatedCard = validateVisualCardPayload("player_scouting", result.card);
+    const validatedCard = validateVisualCardPayload("player_scouting", {
+      ...result.card,
+      chartStyle: args.chartStyle ?? "bars",
+    });
     return toStrictJson({
       found: true,
       visualCard: validatedCard,
@@ -337,6 +345,59 @@ export const getLeagueStandingsTool = createTool({
   },
 });
 
+/**
+ * 9. Head-to-Head Radar Comparison Tool (`compare_radar`)
+ */
+export const compareRadarTool = createTool({
+  name: "compare_radar",
+  description:
+    "Generate a Spider/Radar Comparison Visual Card (`radar_comparison`) comparing 2 to 3 players OR 2 to 3 clubs side-by-side on normalized 0-100 league percentiles.",
+  inputSchema: z.object({
+    entityType: z.enum(["player", "team"]).describe("Compare 'player' or 'team'"),
+    names: z.array(z.string()).min(2).max(3).describe("2 or 3 player or club names to compare"),
+    league: z.string().optional().describe("League name, e.g. 'Liga 1', 'Premier League', 'LaLiga'"),
+    season: z.string().optional().describe("Season: 26/27 (default), 25/26, or 24/25"),
+  }),
+  execute: async (args) => {
+    const card = await buildRadarComparison(args);
+    if (!card) return toStrictJson({ found: false, message: "Could not find enough entities to compare." });
+    const validatedCard = validateVisualCardPayload("radar_comparison", card);
+    return toStrictJson({ found: true, visualCard: validatedCard });
+  },
+});
+
+/**
+ * 10. Dynamic Generative Custom Visual Tool (`render_custom_visual`)
+ */
+export const renderCustomVisualTool = createTool({
+  name: "render_custom_visual",
+  description:
+    "Render ANY custom HTML/SVG data visualization in the chat UI when the user asks for a chart type not covered by preset templates (e.g., Monte Carlo probability bar chart, 15-minute goal timing distribution, donut chart, slope chart, custom tactical diagram). Use pure self-contained HTML + inline SVG + CSS styled in Editorial Night Desk palette (bg #0F172A, card #0B1120, border #334155, text #F8FAFC, muted #94A3B8, Mint #6EE7B7, Sky #38BDF8, Coral #FF6350, font-family system-ui/monospace). Never fabricate numbers—only visualize ground-truth values from database/sandbox tools.",
+  inputSchema: z.object({
+    title: z.string().describe("Concise editorial chart title"),
+    subtitle: z.string().optional().describe("League, season, or sample size subtitle"),
+    html: z
+      .string()
+      .describe(
+        "Self-contained HTML + inline SVG + CSS snippet. Avoid external CDN scripts; use crisp inline <svg> and CSS grid/flex.",
+      ),
+    heightPx: z.number().optional().describe("Optional initial height in pixels (default 420)"),
+  }),
+  execute: async ({ title, subtitle, html, heightPx }) => {
+    const validatedCard = validateVisualCardPayload("custom_visual_html", {
+      cardType: "custom_visual_html",
+      title,
+      subtitle,
+      html,
+      heightPx: heightPx ?? 420,
+    });
+    return toStrictJson({
+      rendered: true,
+      visualCard: validatedCard,
+    });
+  },
+});
+
 export const HALFSPACE_TOOLS = [
   scoutPlayersTool,
   getPrematchContextTool,
@@ -344,6 +405,8 @@ export const HALFSPACE_TOOLS = [
   getLeagueStandingsTool,
   getPlayerReportDataTool,
   getTeamStyleProfileTool,
+  compareRadarTool,
+  renderCustomVisualTool,
   searchLiga1KnowledgeRagTool,
   describeSofascoreSchemaTool,
   queryLiga1ReadonlySqlTool,

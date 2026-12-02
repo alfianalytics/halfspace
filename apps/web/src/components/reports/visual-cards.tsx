@@ -107,19 +107,71 @@ function ExportToolbar({
 }
 
 // ============================================================================
-// 1. PLAYER SCOUTING & TWO-SEASON EVOLUTION CARD (Flat Editorial Hairline)
+// 1. PLAYER SCOUTING & TWO-SEASON EVOLUTION CARD (Bars OR Polar Pizza Chart)
 // ============================================================================
+const PIZZA_GROUP_COLORS: Record<string, string> = {
+  shooting: "#FF6350", // Coral
+  creating: "#38BDF8", // Sky
+  passing: "#6EE7B7", // Mint
+  touches_duels: "#FBBF24", // Amber
+  defense_padj: "#A78BFA", // Violet
+};
+
+function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function buildWedgePath(cx: number, cy: number, rInner: number, rOuter: number, startDeg: number, endDeg: number) {
+  const p1 = polarToCartesian(cx, cy, rOuter, startDeg);
+  const p2 = polarToCartesian(cx, cy, rOuter, endDeg);
+  const p3 = polarToCartesian(cx, cy, rInner, endDeg);
+  const p4 = polarToCartesian(cx, cy, rInner, startDeg);
+  const largeArc = endDeg - startDeg > 180 ? 1 : 0;
+  return [
+    `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
+    `A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
+    `L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)}`,
+    `A ${rInner} ${rInner} 0 ${largeArc} 0 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)}`,
+    "Z",
+  ].join(" ");
+}
+
 export function PlayerScoutingCard({ card }: { card: any }) {
   const [exportMode, setExportMode] = useState<"editorial_dark" | "transparent_clean">("editorial_dark");
-  const cardDomId = `scouting-card-${card.playerId}-${String(card.season).replace("/", "")}`;
+  const [viewStyle, setViewStyle] = useState<"bars" | "pizza">(card.chartStyle === "pizza" ? "pizza" : "bars");
+  const cardDomId = `scouting-card-${card.playerId}-${String(card.season).replace("/", "")}-${viewStyle}`;
+  const metricsList: any[] = card.metrics ?? [];
 
   return (
     <div className="my-4 space-y-2">
       <ExportToolbar
-        title="Visual Report • Player Scouting & Evolution"
+        title={`Visual Report • Player Scouting (${viewStyle === "pizza" ? "Polar Pizza" : "Percentile Bars"})`}
         exportMode={exportMode}
         setExportMode={setExportMode}
-        onDownload={() => void exportElementAsPng(cardDomId, `halfspace-${card.shortName}`, exportMode)}
+        onDownload={() => void exportElementAsPng(cardDomId, `halfspace-${card.shortName}-${viewStyle}`, exportMode)}
+        extraControls={
+          <div className="inline-flex border border-[#334155] bg-[#0B1120] rounded p-0.5 font-tech text-[10px]">
+            <button
+              type="button"
+              onClick={() => setViewStyle("bars")}
+              className={`px-2 py-0.5 rounded-sm transition-colors cursor-pointer ${
+                viewStyle === "bars" ? "bg-[#38BDF8]/20 text-[#38BDF8]" : "text-[#64748B] hover:text-[#CBD5E1]"
+              }`}
+            >
+              Bars
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewStyle("pizza")}
+              className={`px-2 py-0.5 rounded-sm transition-colors cursor-pointer ${
+                viewStyle === "pizza" ? "bg-[#6EE7B7]/20 text-[#6EE7B7]" : "text-[#64748B] hover:text-[#CBD5E1]"
+              }`}
+            >
+              Pizza Chart
+            </button>
+          </div>
+        }
       />
 
       <div
@@ -166,59 +218,190 @@ export function PlayerScoutingCard({ card }: { card: any }) {
           </div>
         </div>
 
-        {/* Hairline Metric Rows (Dual Metric Naming, Zero Nested Card Soup) */}
-        <div className="divide-y divide-[#334155]/70 border-b border-[#334155]">
-          {(card.metrics ?? []).map((m: any) => {
-            const hasPrev = typeof m.prevValuePer90 === "number" && typeof m.prevPercentile === "number";
-            const delta = hasPrev ? Math.round((m.valuePer90 - m.prevValuePer90) * 100) / 100 : null;
+        {/* Hairline Metric Rows OR Polar Percentile Pizza Chart */}
+        {viewStyle === "pizza" ? (
+          <div className="py-2 flex flex-col items-center gap-4 border-b border-[#334155]">
+            <div className="flex flex-wrap items-center justify-center gap-3 font-tech text-[10px]">
+              {[
+                { g: "shooting", label: "SHOOTING" },
+                { g: "creating", label: "CREATING" },
+                { g: "passing", label: "PASSING" },
+                { g: "touches_duels", label: "DUELS & CARRIES" },
+                { g: "defense_padj", label: "DEFENCE (PADJ)" },
+              ].map((item) => (
+                <span key={item.g} className="inline-flex items-center gap-1.5 text-[#CBD5E1]">
+                  <span
+                    className="w-2.5 h-2.5 inline-block rounded-xs"
+                    style={{ backgroundColor: PIZZA_GROUP_COLORS[item.g] }}
+                  />
+                  {item.label}
+                </span>
+              ))}
+            </div>
 
-            return (
-              <div key={m.key} className="py-2 grid grid-cols-12 items-center gap-3 text-xs">
-                <div className="col-span-5 min-w-0">
-                  <div className="font-semibold text-[#F8FAFC] truncate">{m.tacticalLabel}</div>
-                  <div className="font-tech text-[10px] text-[#64748B] truncate">{m.technicalCode}</div>
-                </div>
+            <svg viewBox="0 0 600 560" className="w-full max-w-[540px] h-auto select-none">
+              {/* Background Concentric Rings */}
+              {[25, 50, 75, 100].map((ring) => {
+                const r = 34 + (ring / 100) * 165;
+                return (
+                  <circle
+                    key={ring}
+                    cx={300}
+                    cy={280}
+                    r={r}
+                    fill="none"
+                    stroke="#334155"
+                    strokeDasharray={ring === 100 ? undefined : "3 3"}
+                    strokeWidth={ring === 100 ? 1.2 : 0.8}
+                  />
+                );
+              })}
 
-                <div className="col-span-4">
-                  <div className="relative h-1.5 w-full bg-[#1E293B] rounded-full overflow-hidden">
-                    <div
-                      className={`h-full ${getBarColor(m.percentile)}`}
-                      style={{ width: `${Math.max(4, m.percentile)}%` }}
+              {/* Polar Pizza Slices */}
+              {metricsList.map((m, idx) => {
+                const total = Math.max(1, metricsList.length);
+                const sliceDeg = 360 / total;
+                const startDeg = idx * sliceDeg + 1.1;
+                const endDeg = (idx + 1) * sliceDeg - 1.1;
+                const midDeg = (startDeg + endDeg) / 2;
+                const pct = Math.max(4, Math.min(99, Number(m.percentile ?? 50)));
+                const rInner = 34;
+                const rOuter = rInner + (pct / 100) * 165;
+                const color = PIZZA_GROUP_COLORS[m.group] || "#38BDF8";
+                const labelPos = polarToCartesian(300, 280, 224, midDeg);
+                const valPos = polarToCartesian(300, 280, Math.max(rInner + 18, rOuter - 16), midDeg);
+                const anchor = midDeg > 195 && midDeg < 345 ? "end" : midDeg > 15 && midDeg < 165 ? "start" : "middle";
+
+                return (
+                  <g key={m.key}>
+                    <path
+                      d={buildWedgePath(300, 280, rInner, 199, startDeg, endDeg)}
+                      fill="#1E293B"
+                      fillOpacity={0.32}
                     />
-                    {hasPrev && (
+                    <path
+                      d={buildWedgePath(300, 280, rInner, rOuter, startDeg, endDeg)}
+                      fill={color}
+                      fillOpacity={0.85}
+                      stroke="#0F172A"
+                      strokeWidth={1}
+                    />
+                    <text
+                      x={valPos.x}
+                      y={valPos.y}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fill="#0F172A"
+                      fontSize="9.5"
+                      fontWeight="700"
+                      fontFamily="JetBrains Mono, monospace"
+                    >
+                      {pct}
+                    </text>
+                    <text
+                      x={labelPos.x}
+                      y={labelPos.y - 5}
+                      textAnchor={anchor}
+                      fill="#E2E8F0"
+                      fontSize="9.5"
+                      fontWeight="600"
+                      fontFamily="Archivo, sans-serif"
+                    >
+                      {String(m.tacticalLabel).slice(0, 22)}
+                    </text>
+                    <text
+                      x={labelPos.x}
+                      y={labelPos.y + 7}
+                      textAnchor={anchor}
+                      fill={color}
+                      fontSize="8.5"
+                      fontFamily="JetBrains Mono, monospace"
+                    >
+                      {m.valuePer90}{m.unit || ""} • P{pct}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Center Hole */}
+              <circle cx={300} cy={280} r={34} fill="#0F172A" stroke="#334155" strokeWidth={1.2} />
+              <text
+                x={300}
+                y={276}
+                textAnchor="middle"
+                fill="#6EE7B7"
+                fontSize="11"
+                fontWeight="700"
+                fontFamily="JetBrains Mono, monospace"
+              >
+                {card.primaryPosition}
+              </text>
+              <text
+                x={300}
+                y={290}
+                textAnchor="middle"
+                fill="#94A3B8"
+                fontSize="8.5"
+                fontFamily="JetBrains Mono, monospace"
+              >
+                {card.minutesPlayed}m
+              </text>
+            </svg>
+          </div>
+        ) : (
+          <div className="divide-y divide-[#334155]/70 border-b border-[#334155]">
+            {metricsList.map((m: any) => {
+              const hasPrev = typeof m.prevValuePer90 === "number" && typeof m.prevPercentile === "number";
+              const delta = hasPrev ? Math.round((m.valuePer90 - m.prevValuePer90) * 100) / 100 : null;
+
+              return (
+                <div key={m.key} className="py-2 grid grid-cols-12 items-center gap-3 text-xs">
+                  <div className="col-span-5 min-w-0">
+                    <div className="font-semibold text-[#F8FAFC] truncate">{m.tacticalLabel}</div>
+                    <div className="font-tech text-[10px] text-[#64748B] truncate">{m.technicalCode}</div>
+                  </div>
+
+                  <div className="col-span-4">
+                    <div className="relative h-1.5 w-full bg-[#1E293B] rounded-full overflow-hidden">
                       <div
-                        title={`Previous Season (${card.prevSeason}): P${m.prevPercentile}`}
-                        className="absolute top-0 bottom-0 w-0.5 bg-[#F8FAFC]"
-                        style={{ left: `${Math.min(98, Math.max(2, m.prevPercentile))}%` }}
+                        className={`h-full ${getBarColor(m.percentile)}`}
+                        style={{ width: `${Math.max(4, m.percentile)}%` }}
                       />
+                      {hasPrev && (
+                        <div
+                          title={`Previous Season (${card.prevSeason}): P${m.prevPercentile}`}
+                          className="absolute top-0 bottom-0 w-0.5 bg-[#F8FAFC]"
+                          style={{ left: `${Math.min(98, Math.max(2, m.prevPercentile))}%` }}
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="col-span-3 flex items-center justify-end gap-2.5 font-tech tabular">
+                    {hasPrev ? (
+                      <span className="text-[11px] text-[#94A3B8]">
+                        {m.prevValuePer90}&rarr;<strong className="text-[#F8FAFC]">{m.valuePer90}</strong>
+                        {delta !== null && (
+                          <span className={delta >= 0 ? "text-[#6EE7B7] ml-1" : "text-[#FF6350] ml-1"}>
+                            ({delta >= 0 ? `+${delta}` : delta})
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="text-xs font-bold text-[#F8FAFC]">
+                        {m.valuePer90}
+                        {m.unit || ""}
+                      </span>
                     )}
+                    <span className={`w-8 text-right font-bold ${getPctTextColor(m.percentile)}`}>
+                      P{m.percentile}
+                    </span>
                   </div>
                 </div>
-
-                <div className="col-span-3 flex items-center justify-end gap-2.5 font-tech tabular">
-                  {hasPrev ? (
-                    <span className="text-[11px] text-[#94A3B8]">
-                      {m.prevValuePer90}&rarr;<strong className="text-[#F8FAFC]">{m.valuePer90}</strong>
-                      {delta !== null && (
-                        <span className={delta >= 0 ? "text-[#6EE7B7] ml-1" : "text-[#FF6350] ml-1"}>
-                          ({delta >= 0 ? `+${delta}` : delta})
-                        </span>
-                      )}
-                    </span>
-                  ) : (
-                    <span className="text-xs font-bold text-[#F8FAFC]">
-                      {m.valuePer90}
-                      {m.unit || ""}
-                    </span>
-                  )}
-                  <span className={`w-8 text-right font-bold ${getPctTextColor(m.percentile)}`}>
-                    P{m.percentile}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Footer */}
         {exportMode === "editorial_dark" && (
@@ -383,9 +566,6 @@ export function PrematchLineupCard({ card }: { card: any }) {
   );
 }
 
-// ============================================================================
-// 3. PEER COMPARISON CARD (2D Scatter Quadrant + Head-to-Head + Tabular Cohort)
-// ============================================================================
 function repelScatterCoords(
   items: Array<{ xPct: number; yPct: number }>,
   minDx = 11,
@@ -540,9 +720,6 @@ export function PeerComparisonCard({ card }: { card: any }) {
   );
 }
 
-// ============================================================================
-// 4. TEAM TACTICAL STYLE, STRENGTHS/WEAKNESSES & KEY PLAYERS (24-METRIC MATRIX)
-// ============================================================================
 const TEAM_MATRIX_SECTIONS = [
   {
     main: "STYLE METRICS",
@@ -1111,6 +1288,227 @@ export function TeamScatterCard({ card }: { card: any }) {
             </tbody>
           </table>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 7. SPIDER / RADAR COMPARISON CARD (2-3 Players or Clubs)
+// ============================================================================
+export function RadarComparisonCard({ card }: { card: any }) {
+  const [exportMode, setExportMode] = useState<"editorial_dark" | "transparent_clean">("editorial_dark");
+  const cardDomId = `radar-comparison-${card.entityType}-${String(card.season).replace("/", "")}`;
+  const axes: any[] = card.axes ?? [];
+  const entities: any[] = card.entities ?? [];
+  const nAxes = Math.max(3, axes.length);
+  const cx = 270;
+  const cy = 240;
+  const maxR = 165;
+
+  return (
+    <div className="my-4 space-y-2">
+      <ExportToolbar
+        title={`Visual Comparison • ${card.entityType === "team" ? "Club" : "Player"} Radar`}
+        exportMode={exportMode}
+        setExportMode={setExportMode}
+        onDownload={() => void exportElementAsPng(cardDomId, `halfspace-radar-${card.entityType}`, exportMode)}
+      />
+
+      <div
+        id={cardDomId}
+        className={`border p-5 space-y-4 ${
+          exportMode === "editorial_dark"
+            ? "bg-[#0F172A] border-[#334155]"
+            : "bg-transparent border-[#334155]/40"
+        }`}
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#334155]">
+          <div>
+            <h3 className="font-editorial text-xl font-bold text-[#F8FAFC]">{card.title}</h3>
+            <p className="font-tech text-[10px] text-[#94A3B8] mt-0.5">{card.subtitle}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 font-tech text-[10px]">
+            {entities.map((e) => (
+              <span key={e.id} className="inline-flex items-center gap-1.5 text-[#F8FAFC]">
+                <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ backgroundColor: e.color }} />
+                {e.name}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex justify-center">
+          <svg viewBox="0 0 540 480" className="w-full max-w-[520px] h-auto select-none">
+            {[25, 50, 75, 100].map((ring) => {
+              const r = (ring / 100) * maxR;
+              const pts = axes
+                .map((_, i) => {
+                  const pt = polarToCartesian(cx, cy, r, (i * 360) / nAxes);
+                  return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+                })
+                .join(" ");
+              return (
+                <polygon
+                  key={ring}
+                  points={pts}
+                  fill="none"
+                  stroke="#334155"
+                  strokeDasharray={ring === 100 ? undefined : "3 3"}
+                  strokeWidth={ring === 100 ? 1.2 : 0.8}
+                />
+              );
+            })}
+
+            {axes.map((ax, i) => {
+              const angle = (i * 360) / nAxes;
+              const end = polarToCartesian(cx, cy, maxR, angle);
+              const lbl = polarToCartesian(cx, cy, maxR + 24, angle);
+              const anchor = angle > 195 && angle < 345 ? "end" : angle > 15 && angle < 165 ? "start" : "middle";
+              return (
+                <g key={ax.key}>
+                  <line x1={cx} y1={cy} x2={end.x} y2={end.y} stroke="#334155" strokeWidth={0.8} />
+                  <text
+                    x={lbl.x}
+                    y={lbl.y}
+                    textAnchor={anchor}
+                    dominantBaseline="central"
+                    fill="#CBD5E1"
+                    fontSize="10"
+                    fontWeight="600"
+                    fontFamily="Archivo, sans-serif"
+                  >
+                    {ax.label}
+                  </text>
+                </g>
+              );
+            })}
+
+            {entities.map((ent) => {
+              const polyPts = (ent.percentiles ?? [])
+                .map((pct: number, i: number) => {
+                  const r = (Math.max(4, Math.min(100, pct)) / 100) * maxR;
+                  const pt = polarToCartesian(cx, cy, r, (i * 360) / nAxes);
+                  return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+                })
+                .join(" ");
+              return (
+                <g key={ent.id}>
+                  <polygon
+                    points={polyPts}
+                    fill={ent.color}
+                    fillOpacity={0.22}
+                    stroke={ent.color}
+                    strokeWidth={2}
+                  />
+                  {(ent.percentiles ?? []).map((pct: number, i: number) => {
+                    const r = (Math.max(4, Math.min(100, pct)) / 100) * maxR;
+                    const pt = polarToCartesian(cx, cy, r, (i * 360) / nAxes);
+                    return <circle key={i} cx={pt.x} cy={pt.y} r={3} fill={ent.color} />;
+                  })}
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        {/* Comparison Table */}
+        <div className="overflow-x-auto border-t border-[#334155]">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-[#334155] font-tech text-[10px] uppercase text-[#64748B]">
+                <th className="py-2 px-2">Metric</th>
+                {entities.map((e) => (
+                  <th key={e.id} className="py-2 px-2 text-right" style={{ color: e.color }}>
+                    {e.shortName}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#334155]/60 font-tech text-[11px] tabular">
+              {axes.map((ax, i) => (
+                <tr key={ax.key} className="hover:bg-[#1E293B]/40">
+                  <td className="py-1.5 px-2 font-data text-[#F8FAFC]">{ax.label}</td>
+                  {entities.map((e) => (
+                    <td key={e.id} className="py-1.5 px-2 text-right text-[#CBD5E1]">
+                      <strong className="text-[#F8FAFC]">{e.values?.[i] ?? 0}</strong>{" "}
+                      <span className="text-[#94A3B8]">(P{e.percentiles?.[i] ?? 50})</span>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 8. DYNAMIC GENERATIVE CUSTOM VISUAL (Sandboxed HTML / Inline SVG Card)
+// ============================================================================
+export function CustomVisualHtmlCard({ card }: { card: any }) {
+  const [exportMode, setExportMode] = useState<"editorial_dark" | "transparent_clean">("editorial_dark");
+  const cardDomId = `custom-visual-${String(card.title || "chart").slice(0, 16)}`;
+
+  const wrappedSrcDoc = `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: ${exportMode === "transparent_clean" ? "transparent" : "#0F172A"};
+    color: #F8FAFC;
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+</style>
+</head>
+<body>
+${card.html || ""}
+</body>
+</html>`;
+
+  return (
+    <div className="my-4 space-y-2">
+      <ExportToolbar
+        title="Dynamic Visual • Custom Generative Chart"
+        exportMode={exportMode}
+        setExportMode={setExportMode}
+        onDownload={() => void exportElementAsPng(cardDomId, `halfspace-custom-visual`, exportMode)}
+      />
+
+      <div
+        id={cardDomId}
+        className={`border p-5 space-y-3 ${
+          exportMode === "editorial_dark"
+            ? "bg-[#0F172A] border-[#334155]"
+            : "bg-transparent border-[#334155]/40"
+        }`}
+      >
+        <div className="border-b border-[#334155] pb-2.5">
+          <h3 className="font-editorial text-xl font-bold text-[#F8FAFC]">{card.title}</h3>
+          {card.subtitle && <p className="font-tech text-[10px] text-[#94A3B8] mt-0.5">{card.subtitle}</p>}
+        </div>
+
+        <iframe
+          title={card.title || "Custom Halfspace Visual"}
+          sandbox="allow-scripts"
+          srcDoc={wrappedSrcDoc}
+          style={{ height: `${Math.min(720, Math.max(260, Number(card.heightPx || 400)))}px` }}
+          className="w-full border-0 bg-transparent"
+        />
+
+        {exportMode === "editorial_dark" && (
+          <div className="flex items-center justify-between pt-2 border-t border-[#334155]/60 font-tech text-[10px] text-[#64748B]">
+            <span>SANDBOXED GENERATIVE VISUALIZATION</span>
+            <span className="text-[#94A3B8]">HALFSPACE. • DYNAMIC ENGINE</span>
+          </div>
+        )}
       </div>
     </div>
   );

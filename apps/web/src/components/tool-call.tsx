@@ -16,10 +16,12 @@ import {
   Wrench,
 } from "lucide-react";
 import {
+  CustomVisualHtmlCard,
   PeerComparisonCard,
   PlayerRankingCard,
   PlayerScoutingCard,
   PrematchLineupCard,
+  RadarComparisonCard,
   TeamScatterCard,
   TeamStyleProfileCard,
 } from "./reports/visual-cards";
@@ -44,6 +46,8 @@ function getToolLabel(toolName: string) {
   if (toolName === "get_player_report_data") return "PostgreSQL MCP · Player Scouting & 2-Season Evolution";
   if (toolName === "get_team_style_profile")
     return "PostgreSQL MCP · Team Style, Strengths/Weaknesses & Key Players";
+  if (toolName === "compare_radar") return "PostgreSQL MCP · Spider/Radar Head-to-Head Comparison";
+  if (toolName === "render_custom_visual") return "Dynamic Visual Engine · Custom Generative Chart";
   if (toolName === "search_liga1_knowledge_rag") return "Hybrid RAG · News, Injuries & Regulations";
   if (toolName === "query_liga1_readonly_sql") return "PostgreSQL MCP · Read-Only SQL Query";
   if (toolName === "search_live_football_web") return "Web Search MCP · Live Matchday News";
@@ -148,6 +152,8 @@ export function ToolCall({ part }: { part: UIToolMessagePart }) {
       {visualCard?.cardType === "team_style_profile" && <TeamStyleProfileCard card={visualCard} />}
       {visualCard?.cardType === "player_ranking" && <PlayerRankingCard card={visualCard} />}
       {visualCard?.cardType === "team_scatter" && <TeamScatterCard card={visualCard} />}
+      {visualCard?.cardType === "radar_comparison" && <RadarComparisonCard card={visualCard} />}
+      {visualCard?.cardType === "custom_visual_html" && <CustomVisualHtmlCard card={visualCard} />}
     </div>
   );
 }
