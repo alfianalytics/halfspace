@@ -66,6 +66,7 @@ export type RawAggregatedPlayer = {
   isU23: boolean;
   nationality: string;
   isLocal: boolean;
+  marketValueEur?: number;
   matchesPlayed: number;
   minutesPlayed: number;
   goals: number;
@@ -140,8 +141,10 @@ export async function fetchSeasonPlayerCohort(
       );
       if (aggRes.rows.length > 20) {
         const fromAgg = aggRes.rows.map((r) => r.payload as RawAggregatedPlayer);
-        seasonCohortCache.set(cacheKey, { expiresAt: Date.now() + COHORT_TTL_MS, data: fromAgg });
-        return fromAgg;
+        if (fromAgg.some((x) => x.marketValueEur !== undefined)) {
+          seasonCohortCache.set(cacheKey, { expiresAt: Date.now() + COHORT_TTL_MS, data: fromAgg });
+          return fromAgg;
+        }
       }
     } catch {
       // Fallback to computing from sofascore.fact_player_x_match_stats
@@ -212,6 +215,7 @@ export async function fetchSeasonPlayerCohort(
       COALESCE(p.position, 'M') AS bio_position,
       p.date_of_birth,
       COALESCE(p.country, 'IDN') AS country,
+      p.market_value,
       COALESCE(t.team_name, 'Liga 1 Club') AS team_name,
       COALESCE(t.team_primary_color, '#10b981') AS team_color
     FROM agg
@@ -252,6 +256,7 @@ export async function fetchSeasonPlayerCohort(
       isU23: age <= 23,
       nationality: country,
       isLocal,
+      marketValueEur: r.market_value != null && Number.isFinite(Number(r.market_value)) ? Math.round(Number(r.market_value)) : undefined,
       matchesPlayed: Number(r.matches_played ?? 0),
       minutesPlayed: mins,
       goals: Number(r.goals ?? 0),
@@ -438,6 +443,7 @@ export async function scoutLiga1Players(input: {
       isU23: p.isU23,
       nationality: p.nationality,
       isLocal: p.isLocal,
+      marketValueEur: p.marketValueEur,
       position: p.primaryPosition,
       minutesPlayed: p.minutesPlayed,
       isFocal: idx === 0,
@@ -633,6 +639,7 @@ export async function getPlayerReportData(input: {
     isU23: target.isU23,
     nationality: target.nationality,
     isLocal: target.isLocal,
+    marketValueEur: target.marketValueEur,
     primaryPosition: target.primaryPosition,
     positionSharePct: target.positionSharePct,
     season: activeSeasonKey,
