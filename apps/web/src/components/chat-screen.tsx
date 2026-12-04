@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createHttpClientTransport, type UIMessage } from "@anvia/client";
 import { useChat } from "@anvia/react";
 import {
@@ -8,7 +8,17 @@ import {
   ThreadPrimitive,
 } from "@anvia/react-ui";
 import { rootRouteId, useBlocker, useRouter } from "@tanstack/react-router";
-import { Activity, Brain, ChevronDown, ChevronRight, Loader2, Send, Square } from "lucide-react";
+import {
+  Activity,
+  Brain,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  RefreshCw,
+  Send,
+  Square,
+} from "lucide-react";
 import { takePendingMessage } from "../lib/pending-message";
 import { ToolCall } from "./tool-call";
 
@@ -70,6 +80,23 @@ export function ChatScreen({ sessionId, initialMessages = [] }: ChatScreenProps)
   const [traces, setTraces] = useState<TraceItem[]>([]);
   const [showTraceDrawer, setShowTraceDrawer] = useState(false);
   const [backgroundRunning, setBackgroundRunning] = useState(false);
+  const [variantsByTurn, setVariantsByTurn] = useState<Record<string, UIMessage[]>>(() => {
+    try {
+      const raw = localStorage.getItem(`halfspace_variants_${sessionId}`);
+      return raw ? (JSON.parse(raw) as { variants?: Record<string, UIMessage[]> }).variants ?? {} : {};
+    } catch {
+      return {};
+    }
+  });
+  const [activeIdxByTurn, setActiveIdxByTurn] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(`halfspace_variants_${sessionId}`);
+      return raw ? (JSON.parse(raw) as { activeIdx?: Record<string, number> }).activeIdx ?? {} : {};
+    } catch {
+      return {};
+    }
+  });
+  const pendingRegenTurnRef = useRef<string | null>(null);
 
   async function fetchSessionTraces() {
     try {
@@ -170,6 +197,76 @@ export function ChatScreen({ sessionId, initialMessages = [] }: ChatScreenProps)
     } catch {
       // ignore
     }
+  }
+
+  function persistVariants(nextVariants: Record<string, UIMessage[]>, nextActive: Record<string, number>) {
+    try {
+      localStorage.setItem(
+        `halfspace_variants_${sessionId}`,
+        JSON.stringify({ variants: nextVariants, activeIdx: nextActive }),
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  function getTurnKey(messages: readonly UIMessage[], assistantIdx: number): string {
+    for (let i = assistantIdx - 1; i >= 0; i--) {
+      if (messages[i]?.role === "user") return messages[i]!.id;
+    }
+    return `turn-${assistantIdx}`;
+  }
+
+  // Capture newly regenerated assistant response once streaming finishes
+  useEffect(() => {
+    if (streaming || !pendingRegenTurnRef.current) return;
+    const turnKey = pendingRegenTurnRef.current;
+    pendingRegenTurnRef.current = null;
+
+    const lastIdx = chat.messages.length - 1;
+    const latestMsg = chat.messages[lastIdx];
+    if (!latestMsg || latestMsg.role !== "assistant") return;
+
+    setVariantsByTurn((prev) => {
+      const existing = prev[turnKey] ?? [];
+      const alreadyStored = existing.some((m) => m.id === latestMsg.id);
+      const nextList = alreadyStored ? existing : [...existing, latestMsg];
+      const nextVariants = { ...prev, [turnKey]: nextList };
+      setActiveIdxByTurn((prevIdx) => {
+        const nextIdx = { ...prevIdx, [turnKey]: Math.max(0, nextList.length - 1) };
+        persistVariants(nextVariants, nextIdx);
+        return nextIdx;
+      });
+      return nextVariants;
+    });
+  }, [streaming, chat.messages]);
+
+  async function handleRegenerate(assistantIdx: number) {
+    if (streaming) return;
+    const currentMsg = chat.messages[assistantIdx];
+    if (!currentMsg || currentMsg.role !== "assistant") return;
+    const turnKey = getTurnKey(chat.messages, assistantIdx);
+
+    setVariantsByTurn((prev) => {
+      const existing = prev[turnKey] ?? [];
+      const nextList = existing.some((m) => m.id === currentMsg.id) ? existing : [...existing, currentMsg];
+      const nextVariants = { ...prev, [turnKey]: nextList };
+      persistVariants(nextVariants, activeIdxByTurn);
+      return nextVariants;
+    });
+
+    pendingRegenTurnRef.current = turnKey;
+    await chat.regenerate();
+  }
+
+  function handleSwitchVariant(turnKey: string, assistantIdx: number, targetIdx: number) {
+    const list = variantsByTurn[turnKey];
+    if (!list || targetIdx < 0 || targetIdx >= list.length) return;
+    const chosen = list[targetIdx]!;
+    const nextActive = { ...activeIdxByTurn, [turnKey]: targetIdx };
+    setActiveIdxByTurn(nextActive);
+    persistVariants(variantsByTurn, nextActive);
+    chat.setMessages((prev) => prev.map((m, idx) => (idx === assistantIdx ? chosen : m)));
   }
 
   // Navigation Guard: Ask user "Lanjut di Background" vs "Stop & Pindah" when AI is running
@@ -321,17 +418,31 @@ export function ChatScreen({ sessionId, initialMessages = [] }: ChatScreenProps)
             </ThreadPrimitive.Empty>
 
             <ThreadPrimitive.Messages className="space-y-6">
-              {(message) =>
-                message.role === "user" ? (
-                  <MessagePrimitive.Root key={message.id} className="flex justify-end">
-                    <div className="max-w-[82%] border-l-2 border-[#6EE7B7] bg-[#1E293B]/70 px-4 py-3 rounded-r text-sm text-[#F8FAFC] leading-relaxed">
-                      <div className="font-tech text-[10px] uppercase tracking-wider text-[#6EE7B7] mb-1">
-                        Analyst Brief
+              {(message) => {
+                if (message.role === "user") {
+                  return (
+                    <MessagePrimitive.Root key={message.id} className="flex justify-end">
+                      <div className="max-w-[82%] border-l-2 border-[#6EE7B7] bg-[#1E293B]/70 px-4 py-3 rounded-r text-sm text-[#F8FAFC] leading-relaxed">
+                        <div className="font-tech text-[10px] uppercase tracking-wider text-[#6EE7B7] mb-1">
+                          Analyst Brief
+                        </div>
+                        <MessagePrimitive.Parts />
                       </div>
-                      <MessagePrimitive.Parts />
-                    </div>
-                  </MessagePrimitive.Root>
-                ) : (
+                    </MessagePrimitive.Root>
+                  );
+                }
+
+                const messageIndex = chat.messages.findIndex((m) => m.id === message.id);
+                const turnKey = getTurnKey(chat.messages, messageIndex);
+                const variants = variantsByTurn[turnKey] ?? [];
+                const totalVariants = variants.length;
+                const activeIdx = Math.min(
+                  Math.max(0, activeIdxByTurn[turnKey] ?? Math.max(0, totalVariants - 1)),
+                  Math.max(0, totalVariants - 1),
+                );
+                const isLastMessage = messageIndex === chat.messages.length - 1;
+
+                return (
                   <MessagePrimitive.Root key={message.id} className="border-t border-[#334155]/70 pt-5">
                     <div className="space-y-2 text-sm text-[#E2E8F0] leading-relaxed">
                       <div className="font-tech text-[10px] uppercase tracking-widest text-[#38BDF8]">
@@ -355,10 +466,53 @@ export function ChatScreen({ sessionId, initialMessages = [] }: ChatScreenProps)
                           return <MessagePrimitive.Part />;
                         }}
                       </MessagePrimitive.Parts>
+
+                      {/* Response Variant Switcher (Response 1 vs Response 2) & Regenerate */}
+                      {(!streaming || !isLastMessage) && (totalVariants > 1 || isLastMessage) && (
+                        <div className="pt-2 flex flex-wrap items-center gap-2">
+                          {totalVariants > 1 && (
+                            <div className="inline-flex items-center gap-1 rounded border border-[#334155] bg-[#0B1120] px-1.5 py-0.5 font-tech text-[10px] text-[#CBD5E1]">
+                              <button
+                                type="button"
+                                disabled={activeIdx <= 0}
+                                onClick={() => handleSwitchVariant(turnKey, messageIndex, activeIdx - 1)}
+                                className="p-0.5 hover:text-[#6EE7B7] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                                title="Response sebelumnya"
+                              >
+                                <ChevronLeft className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="px-1 text-[#94A3B8]">
+                                Response <strong className="text-[#F8FAFC]">{activeIdx + 1}</strong> / {totalVariants}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={activeIdx >= totalVariants - 1}
+                                onClick={() => handleSwitchVariant(turnKey, messageIndex, activeIdx + 1)}
+                                className="p-0.5 hover:text-[#6EE7B7] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                                title="Response berikutnya"
+                              >
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+
+                          {isLastMessage && (
+                            <button
+                              type="button"
+                              disabled={streaming}
+                              onClick={() => void handleRegenerate(messageIndex)}
+                              className="inline-flex items-center gap-1.5 rounded border border-[#334155] bg-[#0B1120] hover:border-[#38BDF8]/60 hover:text-[#38BDF8] px-2.5 py-1 font-tech text-[10px] text-[#94A3B8] transition-colors cursor-pointer disabled:opacity-40"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                              Regenerate
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </MessagePrimitive.Root>
-                )
-              }
+                );
+              }}
             </ThreadPrimitive.Messages>
 
             <ThreadPrimitive.Error className="border border-[#FF6350]/50 bg-[#FF6350]/10 px-4 py-3 text-xs text-[#FF6350] rounded" />
