@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import {
   CheckCircle2,
+  LogOut,
   MessageSquare,
   Plus,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { LoginGate, type AuthUserInfo } from "../components/login-gate";
 import "../styles.css";
 
 const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
@@ -24,19 +26,44 @@ export type SessionItem = {
   updatedAt: string;
 };
 
-async function loadRootData(): Promise<{ sessions: SessionItem[]; lastSyncDate: string }> {
+type RootLoaderData = {
+  user: AuthUserInfo | null;
+  demoHint?: { email: string; password: string };
+  sessions: SessionItem[];
+  lastSyncDate: string;
+};
+
+async function loadRootData(): Promise<RootLoaderData> {
   try {
+    const authRes = await fetch(`${baseUrl}/api/auth/me`, { credentials: "include" });
+    const authData = authRes.ok
+      ? ((await authRes.json()) as {
+          authenticated: boolean;
+          user: AuthUserInfo | null;
+          demoHint?: { email: string; password: string };
+        })
+      : { authenticated: false, user: null };
+
+    if (!authData.authenticated || !authData.user) {
+      return {
+        user: null,
+        demoHint: authData.demoHint,
+        sessions: [],
+        lastSyncDate: "2026-12-02",
+      };
+    }
+
     const [sessRes, newsRes] = await Promise.all([
-      fetch(`${baseUrl}/api/session`),
-      fetch(`${baseUrl}/api/news/status`),
+      fetch(`${baseUrl}/api/session`, { credentials: "include" }),
+      fetch(`${baseUrl}/api/news/status`, { credentials: "include" }),
     ]);
     const sessions = sessRes.ok ? ((await sessRes.json()) as { sessions: SessionItem[] }).sessions ?? [] : [];
     const lastSyncDate = newsRes.ok
-      ? ((await newsRes.json()) as { lastSyncDate: string }).lastSyncDate || "2026-11-28"
-      : "2026-11-28";
-    return { sessions, lastSyncDate };
+      ? ((await newsRes.json()) as { lastSyncDate: string }).lastSyncDate || "2026-12-02"
+      : "2026-12-02";
+    return { user: authData.user, sessions, lastSyncDate };
   } catch {
-    return { sessions: [], lastSyncDate: "2026-11-28" };
+    return { user: null, sessions: [], lastSyncDate: "2026-12-02" };
   }
 }
 
@@ -46,10 +73,33 @@ export const Route = createRootRoute({
 });
 
 function RootLayout() {
-  const { sessions, lastSyncDate } = Route.useLoaderData();
+  const { user, demoHint, sessions, lastSyncDate } = Route.useLoaderData();
   const router = useRouter();
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
+
+  if (!user) {
+    return (
+      <LoginGate
+        demoHint={demoHint}
+        onAuthenticated={() => {
+          void router.invalidate();
+        }}
+      />
+    );
+  }
+
+  async function handleLogout() {
+    try {
+      await fetch(`${baseUrl}/api/auth/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+      await router.invalidate();
+    } catch {
+      // ignore
+    }
+  }
 
   async function handleDeleteSession(e: React.MouseEvent, id: string) {
     e.preventDefault();
@@ -214,10 +264,31 @@ function RootLayout() {
           )}
         </nav>
 
-        {/* Footer */}
-        <div className="px-4 py-3 border-t border-[#334155] font-tech text-[10px] text-[#64748B] flex items-center justify-between">
-          <span>POSTGRES + MCP + RAG</span>
-          <span className="text-[#38BDF8]">ANVIA v3</span>
+        {/* Footer & User Session */}
+        <div className="px-4 py-3 border-t border-[#334155] space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-[#F8FAFC] truncate flex items-center gap-1.5">
+                <span>{user.name}</span>
+                <span className="font-tech text-[9px] uppercase px-1 py-0.2 rounded border border-[#6EE7B7]/40 text-[#6EE7B7]">
+                  {user.role}
+                </span>
+              </div>
+              <div className="text-[10px] text-[#64748B] truncate">{user.email}</div>
+            </div>
+            <button
+              type="button"
+              title="Keluar"
+              onClick={() => void handleLogout()}
+              className="p-1.5 rounded border border-[#334155] hover:border-[#FF6350]/60 hover:text-[#FF6350] text-[#94A3B8] transition-colors cursor-pointer shrink-0"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="font-tech text-[10px] text-[#64748B] flex items-center justify-between">
+            <span>POSTGRES + MCP + RAG</span>
+            <span className="text-[#38BDF8]">ANVIA v3</span>
+          </div>
         </div>
       </aside>
 

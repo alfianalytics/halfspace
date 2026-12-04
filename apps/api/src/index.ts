@@ -13,27 +13,38 @@ import {
   runHybridNewsSyncWorkflow,
 } from "@halfspace/agents";
 import {
+  authenticateUser,
   buildRadarComparison,
   buildStudioPlayerCard,
   buildStudioPlayerRanking,
   buildStudioPlayerScatter,
   buildStudioTeamScatter,
+  createSessionToken,
+  DEMO_ACCOUNT,
+  ensureDemoUser,
   ensureHalfspaceSchema,
   fetchLeagueTeamStyles,
   fetchSeasonPlayerCohort,
+  getDemoUser,
   getFeaturedLiga1Fixtures,
   getLastNewsSyncDate,
   getStudioOptions,
   getTeamStyleProfile,
   memoryStore,
+  registerUser,
+  SESSION_COOKIE_NAME,
+  verifySessionToken,
+  type AuthUser,
 } from "@halfspace/db";
 import { createLiga1McpServer } from "@halfspace/mcp-server";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import "dotenv/config";
 import { Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 
 await ensureHalfspaceSchema();
+await ensureDemoUser().catch(() => {});
 void Promise.all([
   fetchSeasonPlayerCohort("26/27").catch(() => []),
   fetchSeasonPlayerCohort("25/26").catch(() => []),
@@ -41,15 +52,94 @@ void Promise.all([
   fetchLeagueTeamStyles(1015, "25/26").catch(() => []),
 ]);
 
-const app = new Hono();
+const app = new Hono<{ Variables: { user?: AuthUser } }>();
 
 app.use(
   "*",
   cors({
-    origin: "*",
+    origin: (origin) => origin || "*",
+    credentials: true,
     exposeHeaders: ["x-anvia-stream-protocol"],
   }),
 );
+
+function setAuthCookie(c: any, user: AuthUser) {
+  const token = createSessionToken(user);
+  const proto = c.req.header("x-forwarded-proto") || "";
+  const isHttps = proto.includes("https") || c.req.url.startsWith("https://");
+  setCookie(c, SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: isHttps,
+    path: "/",
+    maxAge: 7 * 24 * 60 * 60,
+  });
+}
+
+// Auth Endpoints (public)
+app.get("/api/auth/me", (c) => {
+  const token = getCookie(c, SESSION_COOKIE_NAME);
+  const user = verifySessionToken(token);
+  if (!user) {
+    return c.json({
+      authenticated: false,
+      user: null,
+      demoHint: { email: DEMO_ACCOUNT.email, password: DEMO_ACCOUNT.password },
+    });
+  }
+  return c.json({ authenticated: true, user });
+});
+
+app.post("/api/auth/login", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const email = typeof body?.email === "string" ? body.email : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  const user = await authenticateUser(email, password);
+  if (!user) {
+    return c.json({ error: "Email atau password salah." }, 401);
+  }
+  setAuthCookie(c, user);
+  return c.json({ authenticated: true, user });
+});
+
+app.post("/api/auth/demo", async (c) => {
+  const user = await getDemoUser();
+  setAuthCookie(c, user);
+  return c.json({ authenticated: true, user });
+});
+
+app.post("/api/auth/register", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const name = typeof body?.name === "string" ? body.name : "";
+  const email = typeof body?.email === "string" ? body.email : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  const res = await registerUser({ name, email, password });
+  if (!res.ok) {
+    return c.json({ error: res.error }, 400);
+  }
+  setAuthCookie(c, res.user);
+  return c.json({ authenticated: true, user: res.user });
+});
+
+app.post("/api/auth/logout", (c) => {
+  deleteCookie(c, SESSION_COOKIE_NAME, { path: "/" });
+  return c.json({ ok: true });
+});
+
+// Protect all `/api/*` endpoints except `/api/health` and `/api/auth/*`
+app.use("/api/*", async (c, next) => {
+  const path = c.req.path;
+  if (path === "/api/health" || path.startsWith("/api/auth/")) {
+    return next();
+  }
+  const token = getCookie(c, SESSION_COOKIE_NAME);
+  const user = verifySessionToken(token);
+  if (!user) {
+    return c.json({ error: "Unauthorized. Silakan login terlebih dahulu." }, 401);
+  }
+  c.set("user", user);
+  return next();
+});
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIST_DIR = path.resolve(__dirname, "../../web/dist");
@@ -279,7 +369,7 @@ app.post("/api/chat", async (c) => {
       messages: body.messages,
       memory: {
         store: memoryStore,
-        session: { sessionId, userId: "default-user" },
+        session: { sessionId, userId: c.get("user")?.id || "default-user" },
       },
       modelId,
       abortSignal: abortController.signal,

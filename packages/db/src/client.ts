@@ -238,6 +238,16 @@ export async function ensureHalfspaceSchema(): Promise<void> {
             );
           `);
           await client.query(`
+            CREATE TABLE IF NOT EXISTS halfspace.users (
+              id TEXT PRIMARY KEY,
+              email TEXT UNIQUE NOT NULL,
+              name TEXT NOT NULL,
+              role TEXT NOT NULL DEFAULT 'analyst',
+              password_hash TEXT NOT NULL,
+              created_at TIMESTAMP DEFAULT NOW()
+            );
+          `);
+          await client.query(`
             CREATE TABLE IF NOT EXISTS halfspace.chat_sessions (
               session_id TEXT PRIMARY KEY,
               user_id TEXT NOT NULL DEFAULT 'default-user',

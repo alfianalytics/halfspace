@@ -26,7 +26,8 @@ docs/
 │   ├── 0016-reasoning-drawer-and-html-to-image-export.md
 │   ├── 0017-single-origin-docker-vps-deployment.md
 │   ├── 0018-pizza-radar-and-dynamic-custom-visual.md
-│   └── 0019-player-market-value-scouting.md
+│   ├── 0019-player-market-value-scouting.md
+│   └── 0020-session-auth-and-demo-account.md
 ├── product/                   # Product scope, domain rules, and Open Questions
 │   ├── 0001-halfspace-scope.md
 │   ├── 0002-player-scouting-and-metrics.md
