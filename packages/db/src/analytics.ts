@@ -776,8 +776,12 @@ async function buildTeamPrematchBlock(
   const rawFormation = String(tr?.dominant_formation || "4-3-3");
   const predictedFormation = FORMATION_COORDS[rawFormation] ? rawFormation : rawFormation.startsWith("3-") ? "3-4-3" : "4-3-3";
 
-  // Check RAG news for this club to detect Confirmed Out & 50/50 Doubtful players
-  const newsDocs = await searchRagDocuments({ query: `${teamName} cedera akumulasi doubtful starter`, club: teamName, limit: 4 });
+  const isLiga1 = tournamentId === LIGA1_TOURNAMENT_ID;
+
+  // Check RAG news ONLY for Liga 1 clubs to detect Confirmed Out & 50/50 Doubtful players
+  const newsDocs = isLiga1
+    ? await searchRagDocuments({ query: `${teamName} cedera akumulasi doubtful starter`, club: teamName, limit: 4 })
+    : [];
 
   const sideliningRules: Array<{
     matchName: string;
@@ -859,8 +863,12 @@ async function buildTeamPrematchBlock(
         reason: "Pemulihan cedera ACL",
         docId: doc.docId,
       });
-    } else if (text.includes("Confirmed Out")) {
-      // Generic extraction for newly synced news
+    } else if (
+      text.includes("Confirmed Out") &&
+      doc.club &&
+      teamName.toLowerCase().includes(doc.club.toLowerCase())
+    ) {
+      // Generic extraction for newly synced news matching this exact club
       sideliningRules.push({
         matchName: doc.player || "Player",
         status: "confirmed_out",
@@ -872,9 +880,17 @@ async function buildTeamPrematchBlock(
 
   // Get team players sorted by minutes played
   let teamPlayers = cohort.filter((p) => p.teamId === teamId || p.teamName.toLowerCase() === teamName.toLowerCase());
-  if (teamPlayers.length < 11 && effectiveSeasonId === 78590) {
-    const prevCohort = await fetchSeasonPlayerCohort("25/26");
-    teamPlayers = prevCohort.filter((p) => p.teamId === teamId || p.teamName.toLowerCase() === teamName.toLowerCase());
+  if (teamPlayers.length < 11) {
+    const prevCohort = await fetchSeasonPlayerCohort("25/26", tournamentId);
+    const prevTeamPlayers = prevCohort.filter(
+      (p) => p.teamId === teamId || p.teamName.toLowerCase() === teamName.toLowerCase(),
+    );
+    if (prevTeamPlayers.length > teamPlayers.length) {
+      const seenIds = new Set(teamPlayers.map((p) => p.playerId));
+      for (const p of prevTeamPlayers) {
+        if (!seenIds.has(p.playerId)) teamPlayers.push(p);
+      }
+    }
   }
 
   const sidelinedList: Array<z.infer<typeof TeamPrematchBlockSchema>["sidelined"][number]> = [];
@@ -898,36 +914,94 @@ async function buildTeamPrematchBlock(
       ),
   );
 
-  // Select 11 starters respecting Liga 1 rules:
-  // 1. 1 GK + 10 outfield
-  // 2. Max 6 Foreign players on pitch (`reg-liga1-foreign-quota-2627`)
-  // 3. Min 1 Local U-23 player in Starting XI (`reg-liga1-u23-2627`)
-  const gkCandidates = availablePlayers.filter((p) => p.primaryPosition === "GK" || p.bioPosition === "G");
-  const outfieldCandidates = availablePlayers.filter((p) => p.primaryPosition !== "GK" && p.bioPosition !== "G");
+  // Select 11 starters with position-aware slot matching against FORMATION_COORDS
+  // Enforce Liga 1 quota rules (max 6 Foreign, min 1 Local U-23) ONLY when `isLiga1` is true.
+  const coords = (FORMATION_COORDS[predictedFormation] ?? FORMATION_COORDS["4-3-3"])!;
+  const usedIds = new Set<number>();
+  const chosenSlots: Array<RawAggregatedPlayer | undefined> = new Array(coords.length).fill(undefined);
+  let foreignCount = 0;
 
-  const chosenXI: RawAggregatedPlayer[] = [];
-  if (gkCandidates[0]) chosenXI.push(gkCandidates[0]);
+  const canPick = (cand: RawAggregatedPlayer) => {
+    if (usedIds.has(cand.playerId)) return false;
+    if (isLiga1 && !cand.isLocal && foreignCount >= 6) return false;
+    return true;
+  };
 
-  let foreignCount = chosenXI.filter((p) => !p.isLocal).length;
+  const matchesExactSlot = (slotPos: string, p: RawAggregatedPlayer): boolean => {
+    const pos = p.primaryPosition.toUpperCase();
+    const bio = p.bioPosition.toUpperCase();
+    if (slotPos === "GK") return pos === "GK" || bio === "G";
+    if (slotPos === "CB") return pos === "CB";
+    if (slotPos === "LB" || slotPos === "RB") return pos === "FB";
+    if (slotPos === "DM") return pos === "DM";
+    if (slotPos === "CM") return pos === "CM";
+    if (slotPos === "AM") return pos === "AM";
+    if (slotPos === "LW" || slotPos === "RW") return pos === "W" || pos === "AM";
+    if (slotPos === "ST") return pos === "ST";
+    return false;
+  };
 
-  for (const cand of outfieldCandidates) {
-    if (chosenXI.length >= 11) break;
-    if (!cand.isLocal && foreignCount >= 6) continue; // enforce max 6 foreign on pitch
-    chosenXI.push(cand);
-    if (!cand.isLocal) foreignCount++;
-  }
+  const matchesBroadSlot = (slotPos: string, p: RawAggregatedPlayer): boolean => {
+    const pos = p.primaryPosition.toUpperCase();
+    const bio = p.bioPosition.toUpperCase();
+    if (slotPos === "GK") return pos === "GK" || bio === "G";
+    if (slotPos === "CB" || slotPos === "LB" || slotPos === "RB") return bio === "D" || pos === "CB" || pos === "FB";
+    if (slotPos === "DM" || slotPos === "CM" || slotPos === "AM") return bio === "M" || pos === "DM" || pos === "CM" || pos === "AM";
+    if (slotPos === "LW" || slotPos === "RW" || slotPos === "ST") return bio === "F" || pos === "ST" || pos === "W" || pos === "AM";
+    return false;
+  };
 
-  // Ensure at least 1 Local U-23 starter is in the Starting XI
-  const hasLocalU23 = chosenXI.some((p) => p.isLocal && p.isU23);
-  if (!hasLocalU23) {
-    const bestU23 = outfieldCandidates.find((p) => p.isLocal && p.isU23 && !chosenXI.includes(p));
-    if (bestU23 && chosenXI.length === 11) {
-      // Replace the lowest-minute non-GK starter
-      chosenXI[chosenXI.length - 1] = bestU23;
+  // Pass 1: Exact primaryPosition match
+  for (let i = 0; i < coords.length; i++) {
+    const slotPos = coords[i]!.pos;
+    const cand = availablePlayers.find((p) => canPick(p) && matchesExactSlot(slotPos, p));
+    if (cand) {
+      chosenSlots[i] = cand;
+      usedIds.add(cand.playerId);
+      if (!cand.isLocal) foreignCount++;
     }
   }
 
-  const coords = (FORMATION_COORDS[predictedFormation] ?? FORMATION_COORDS["4-3-3"])!;
+  // Pass 2: Broad bioPosition match for any unfilled slots
+  for (let i = 0; i < coords.length; i++) {
+    if (chosenSlots[i]) continue;
+    const slotPos = coords[i]!.pos;
+    const cand = availablePlayers.find((p) => canPick(p) && matchesBroadSlot(slotPos, p));
+    if (cand) {
+      chosenSlots[i] = cand;
+      usedIds.add(cand.playerId);
+      if (!cand.isLocal) foreignCount++;
+    }
+  }
+
+  // Pass 3: Any remaining available outfield player so all 11 slots are filled
+  for (let i = 0; i < coords.length; i++) {
+    if (chosenSlots[i]) continue;
+    const cand = availablePlayers.find((p) => canPick(p) && (i === 0 || (p.primaryPosition !== "GK" && p.bioPosition !== "G")))
+      ?? availablePlayers.find((p) => canPick(p));
+    if (cand) {
+      chosenSlots[i] = cand;
+      usedIds.add(cand.playerId);
+      if (!cand.isLocal) foreignCount++;
+    }
+  }
+
+  const chosenXI = chosenSlots.filter((p): p is RawAggregatedPlayer => Boolean(p));
+
+  // Ensure at least 1 Local U-23 starter in the Starting XI (Liga 1 only)
+  if (isLiga1) {
+    const hasLocalU23 = chosenXI.some((p) => p.isLocal && p.isU23);
+    if (!hasLocalU23) {
+      const bestU23 = availablePlayers.find(
+        (p) => p.isLocal && p.isU23 && p.primaryPosition !== "GK" && !usedIds.has(p.playerId),
+      );
+      if (bestU23 && chosenXI.length === 11) {
+        chosenXI[chosenXI.length - 1] = bestU23;
+      }
+    }
+  }
+
+  const outfieldCandidates = availablePlayers.filter((p) => p.primaryPosition !== "GK" && p.bioPosition !== "G");
   const startingXI = chosenXI.slice(0, 11).map((p, idx) => {
     const slot = coords[idx] ?? { pos: p.primaryPosition, x: 50, y: 50 };
     const doubtfulRule = sideliningRules.find(
@@ -973,7 +1047,7 @@ async function buildTeamPrematchBlock(
     ORDER BY m.match_datetime DESC
     LIMIT 5;
     `,
-    [LIGA1_TOURNAMENT_ID, effectiveSeasonId, teamId],
+    [tournamentId, effectiveSeasonId, teamId],
   );
 
   const formChars = recentMatches.map((m) => {
@@ -1008,12 +1082,14 @@ async function buildTeamPrematchBlock(
       att3rdTouchSharePct: att3rdPct,
       padjDefensiveActions: avgPadj,
     },
-    quotaCheck: {
-      u23StartersCount: u23Count,
-      foreignStartersCount: foreignStarters,
-      compliesWithLiga1Rules: u23Count >= 1 && foreignStarters <= 6,
-      ruleCitationDocId: "reg-liga1-u23-2627",
-    },
+    quotaCheck: isLiga1
+      ? {
+          u23StartersCount: u23Count,
+          foreignStartersCount: foreignStarters,
+          compliesWithLiga1Rules: u23Count >= 1 && foreignStarters <= 6,
+          ruleCitationDocId: "reg-liga1-u23-2627",
+        }
+      : undefined,
     startingXI,
     sidelined: sidelinedList,
   };
@@ -1121,12 +1197,19 @@ export async function getPrematchContext(input: {
   );
   const cohort = await fetchSeasonPlayerCohort(seasonKey, tournamentId);
 
+  const isLiga1 = tournamentId === LIGA1_TOURNAMENT_ID;
   const [homeBlock, awayBlock, homeNews, awayNews, regDocs] = await Promise.all([
     buildTeamPrematchBlock(resolvedHome, seasonKey, seasonId, cohort, tournamentId),
     buildTeamPrematchBlock(resolvedAway, seasonKey, seasonId, cohort, tournamentId),
-    searchRagDocuments({ query: `${resolvedHome} update skuad cedera starter`, club: resolvedHome, limit: 2 }),
-    searchRagDocuments({ query: `${resolvedAway} update skuad cedera starter`, club: resolvedAway, limit: 2 }),
-    searchRagDocuments({ query: "regulasi starter U-23 kuota pemain asing akumulasi kartu", category: "regulation", limit: 3 }),
+    isLiga1
+      ? searchRagDocuments({ query: `${resolvedHome} update skuad cedera starter`, club: resolvedHome, limit: 2 })
+      : Promise.resolve([]),
+    isLiga1
+      ? searchRagDocuments({ query: `${resolvedAway} update skuad cedera starter`, club: resolvedAway, limit: 2 })
+      : Promise.resolve([]),
+    isLiga1
+      ? searchRagDocuments({ query: "regulasi starter U-23 kuota pemain asing akumulasi kartu", category: "regulation", limit: 3 })
+      : Promise.resolve([]),
   ]);
 
   const combinedDocs = [...homeNews, ...awayNews, ...regDocs];
@@ -1134,7 +1217,7 @@ export async function getPrematchContext(input: {
 
   const keyMatchupNotes = [
     `${homeBlock.teamName} (${homeBlock.predictedFormation}, Form: ${homeBlock.recentForm}) averages ${homeBlock.stats.nonPenXgPerMatch} Non-Pen xG/match (${homeBlock.stats.openPlayXgPerMatch} Open-Play + ${homeBlock.stats.setPieceXgPerMatch} Set-Piece) vs ${awayBlock.teamName} (${awayBlock.predictedFormation}, Form: ${awayBlock.recentForm}) at ${awayBlock.stats.nonPenXgPerMatch} Non-Pen xG/match.`,
-    tournamentId === LIGA1_TOURNAMENT_ID
+    isLiga1 && homeBlock.quotaCheck && awayBlock.quotaCheck
       ? `Liga 1 Quota Verification [reg-liga1-u23-2627, reg-liga1-foreign-quota-2627]: ${homeBlock.teamName} starts ${homeBlock.quotaCheck.u23StartersCount} Local U-23 and ${homeBlock.quotaCheck.foreignStartersCount}/6 Foreign players; ${awayBlock.teamName} starts ${awayBlock.quotaCheck.u23StartersCount} Local U-23 and ${awayBlock.quotaCheck.foreignStartersCount}/6 Foreign players.`
       : `${tournamentName} Matchweek Context: ${fixtureMeta ? `Round ${fixtureMeta.round} (${fixtureMeta.kickoffWib})` : `Season ${seasonKey}`}.`,
   ];

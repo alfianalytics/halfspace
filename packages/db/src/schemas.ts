@@ -308,12 +308,14 @@ export const TeamPrematchBlockSchema = z.object({
     att3rdTouchSharePct: z.number(),
     padjDefensiveActions: z.number(),
   }),
-  quotaCheck: z.object({
-    u23StartersCount: z.number(),
-    foreignStartersCount: z.number(),
-    compliesWithLiga1Rules: z.boolean(),
-    ruleCitationDocId: z.string(),
-  }),
+  quotaCheck: z
+    .object({
+      u23StartersCount: z.number(),
+      foreignStartersCount: z.number(),
+      compliesWithLiga1Rules: z.boolean(),
+      ruleCitationDocId: z.string(),
+    })
+    .optional(),
   startingXI: z.array(LineupPlayerNodeSchema),
   sidelined: z.array(SidelinedPlayerSchema),
 });

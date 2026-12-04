@@ -437,9 +437,11 @@ export function PrematchLineupCard({ card }: { card: any }) {
             FORM: {team.recentForm} • NP-xG: {team.stats.nonPenXgPerMatch}/m
           </div>
         </div>
-        <div className="font-tech text-[10px] text-[#6EE7B7]">
-          U-23: {team.quotaCheck.u23StartersCount} • FOREIGN: {team.quotaCheck.foreignStartersCount}/6
-        </div>
+        {team.quotaCheck && (
+          <div className="font-tech text-[10px] text-[#6EE7B7]">
+            U-23: {team.quotaCheck.u23StartersCount} • FOREIGN: {team.quotaCheck.foreignStartersCount}/6
+          </div>
+        )}
       </div>
 
       {/* Tactical Pitch Board */}
