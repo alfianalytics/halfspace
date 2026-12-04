@@ -464,6 +464,16 @@ app.all("/mcp", (c) => mcpHandler.fetch(c.req.raw));
 // Serve built React SPA (`apps/web/dist`) in production single-origin container
 if (HAS_WEB_DIST) {
   app.use("/assets/*", serveStatic({ root: path.relative(process.cwd(), WEB_DIST_DIR) }));
+  app.get("/favicon.svg", (c) => {
+    const svgPath = path.join(WEB_DIST_DIR, "favicon.svg");
+    if (fs.existsSync(svgPath)) {
+      c.header("Content-Type", "image/svg+xml");
+      c.header("Cache-Control", "public, max-age=86400");
+      return c.body(fs.readFileSync(svgPath));
+    }
+    return c.notFound();
+  });
+  app.get("/favicon.ico", (c) => c.redirect("/favicon.svg", 301));
   app.get("*", (c) => {
     const html = fs.readFileSync(path.join(WEB_DIST_DIR, "index.html"), "utf8");
     return c.html(html);
