@@ -7,13 +7,16 @@ import {
 } from "@tanstack/react-router";
 import {
   CheckCircle2,
+  ExternalLink,
   LogOut,
   MessageSquare,
+  Newspaper,
   Plus,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { LoginGate, type AuthUserInfo } from "../components/login-gate";
 import "../styles.css";
@@ -77,6 +80,36 @@ function RootLayout() {
   const router = useRouter();
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const [newsModalOpen, setNewsModalOpen] = useState(false);
+  const [newsLoading, setNewsLoading] = useState(false);
+  const [newsFilter, setNewsFilter] = useState<"all" | "news" | "regulation">("all");
+  const [newsDocs, setNewsDocs] = useState<
+    Array<{
+      docId: string;
+      title: string;
+      category: string;
+      club?: string;
+      publishedDate: string;
+      sourceUrl: string;
+      content: string;
+    }>
+  >([]);
+
+  async function openNewsDrawer() {
+    setNewsModalOpen(true);
+    setNewsLoading(true);
+    try {
+      const res = await fetch(`${baseUrl}/api/news/list?limit=50`, { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        setNewsDocs(data.documents ?? []);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setNewsLoading(false);
+    }
+  }
 
   if (!user) {
     return (
@@ -215,6 +248,15 @@ function RootLayout() {
             <span className="text-[#6EE7B7] tabular">{lastSyncDate}</span>
           </div>
 
+          <button
+            type="button"
+            onClick={() => void openNewsDrawer()}
+            className="w-full flex items-center justify-center gap-1.5 rounded border border-[#334155]/80 bg-[#0B1120] hover:border-[#38BDF8]/60 hover:text-[#38BDF8] text-[#94A3B8] px-2.5 py-1.5 font-tech text-[10px] transition-colors cursor-pointer"
+          >
+            <Newspaper className="w-3 h-3 text-[#6EE7B7]" />
+            Lihat Daftar Berita &amp; Dokumen RAG
+          </button>
+
           {syncMsg && (
             <div className="flex items-center gap-1.5 px-2 py-1 border border-[#6EE7B7]/30 bg-[#6EE7B7]/10 text-[10px] text-[#6EE7B7] rounded">
               <CheckCircle2 className="w-3 h-3 shrink-0" />
@@ -296,6 +338,95 @@ function RootLayout() {
       <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         <Outlet />
       </main>
+
+      {/* RAG News & Knowledge Base Modal */}
+      {newsModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl max-h-[82vh] flex flex-col rounded-xl border border-[#334155] bg-[#0B1120] shadow-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#334155] flex items-center justify-between gap-3">
+              <div>
+                <div className="font-tech text-[10px] uppercase tracking-widest text-[#6EE7B7]">
+                  PostgreSQL RAG Corpus • Last Sync: {lastSyncDate}
+                </div>
+                <h2 className="font-editorial text-lg font-bold text-[#F8FAFC]">
+                  Daftar Berita &amp; Regulasi Tersimpan ({newsDocs.length})
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewsModalOpen(false)}
+                className="p-1.5 rounded border border-[#334155] hover:border-[#FF6350] hover:text-[#FF6350] text-[#94A3B8] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="px-5 py-2.5 border-b border-[#334155]/70 flex items-center gap-2 bg-[#0F172A]/60">
+              {(["all", "news", "regulation"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setNewsFilter(tab)}
+                  className={`px-2.5 py-1 rounded font-tech text-[10px] uppercase cursor-pointer border transition-colors ${
+                    newsFilter === tab
+                      ? "border-[#6EE7B7] bg-[#6EE7B7]/15 text-[#6EE7B7]"
+                      : "border-[#334155] text-[#94A3B8] hover:text-[#F8FAFC]"
+                  }`}
+                >
+                  {tab === "all" ? "Semua" : tab === "news" ? "Berita Live & Curated" : "Regulasi & Metodologi"}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-[#334155]/60 px-5">
+              {newsLoading ? (
+                <div className="py-12 text-center font-tech text-xs text-[#94A3B8]">
+                  Memuat dokumen RAG dari PostgreSQL...
+                </div>
+              ) : (
+                newsDocs
+                  .filter((d) =>
+                    newsFilter === "all"
+                      ? true
+                      : newsFilter === "news"
+                        ? d.category === "news"
+                        : d.category !== "news",
+                  )
+                  .map((doc) => (
+                    <div key={doc.docId} className="py-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-tech text-[10px] px-1.5 py-0.5 rounded border border-[#38BDF8]/40 bg-[#38BDF8]/10 text-[#38BDF8] uppercase">
+                            {doc.category}
+                          </span>
+                          {doc.club && (
+                            <span className="font-tech text-[10px] px-1.5 py-0.5 rounded border border-[#6EE7B7]/40 bg-[#6EE7B7]/10 text-[#6EE7B7]">
+                              {doc.club}
+                            </span>
+                          )}
+                          <span className="font-tech text-[10px] text-[#64748B]">{doc.publishedDate}</span>
+                        </div>
+                        {doc.sourceUrl && doc.sourceUrl.startsWith("http") && (
+                          <a
+                            href={doc.sourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-tech text-[10px] text-[#38BDF8] hover:underline shrink-0"
+                          >
+                            Sumber <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                      <div className="text-xs font-semibold text-[#F8FAFC]">{doc.title}</div>
+                      <p className="text-[11px] text-[#94A3B8] leading-relaxed line-clamp-2">{doc.content}</p>
+                      <div className="font-tech text-[9px] text-[#64748B]">[{doc.docId}]</div>
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

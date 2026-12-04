@@ -12,6 +12,7 @@ import {
   saveUserMemoryFact,
   scoutLiga1Players,
   searchRagDocuments,
+  upsertRagDocuments,
 } from "@halfspace/db";
 import { tavily } from "@tavily/core";
 import { z } from "zod";
@@ -230,24 +231,54 @@ export const queryLiga1ReadonlySqlTool = createTool({
 export const searchLiveWebNewsTool = createTool({
   name: "search_live_football_web",
   description:
-    "Search live Indonesian football news on the web (via Tavily) when breaking matchday news, last-minute transfers, or press conferences are not yet in the RAG database.",
+    "Search live football news on the web (via Tavily) across BOTH Indonesian Liga 1 AND European top leagues (Premier League, LaLiga, Serie A, Bundesliga, Ligue 1, UCL) for breaking matchday team news, injuries, suspensions, predicted lineups, or transfers. Results are automatically saved into PostgreSQL RAG.",
   inputSchema: z.object({
-    query: z.string().describe("Web search query, e.g. 'kondisi cedera pemain Persib terbaru hari ini'"),
+    query: z
+      .string()
+      .describe(
+        "Web search query, e.g. 'Liverpool vs Chelsea team news injuries predicted lineup' or 'kondisi cedera pemain Persib terbaru'",
+      ),
+    club: z.string().optional().describe("Optional club name tag for RAG storage, e.g. 'Liverpool', 'Chelsea', 'Persib'"),
   }),
-  execute: async ({ query }) => {
+  execute: async ({ query, club }) => {
     if (!process.env.TAVILY_API_KEY) {
       return { results: [], note: "TAVILY_API_KEY not configured; rely on search_liga1_knowledge_rag." };
     }
     try {
       const tvly = tavily({ apiKey: process.env.TAVILY_API_KEY });
       const res = await tvly.search(query, { maxResults: 4 });
-      return {
-        results: (res.results ?? []).map((r) => ({
+      const today = new Date().toISOString().split("T")[0] || "2026-12-05";
+      const mapped = (res.results ?? []).map((r, idx) => {
+        const slug = String(r.title || query)
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 36);
+        return {
+          docId: `web-live-${today}-${slug || idx}`,
           title: r.title,
           url: r.url,
           content: r.content,
-        })),
-      };
+        };
+      });
+
+      // Persist fetched live news into halfspace.rag_documents so it appears in RAG News List & future lookups
+      if (mapped.length > 0) {
+        await upsertRagDocuments(
+          mapped.map((m) => ({
+            docId: m.docId,
+            title: m.title,
+            category: "news" as const,
+            club: club || undefined,
+            publishedDate: today,
+            sourceUrl: m.url,
+            content: m.content.slice(0, 1200),
+          })),
+          today,
+        ).catch(() => {});
+      }
+
+      return { results: mapped };
     } catch (err: any) {
       return { results: [], error: err?.message || String(err) };
     }

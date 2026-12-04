@@ -30,6 +30,7 @@ import {
   getLastNewsSyncDate,
   getStudioOptions,
   getTeamStyleProfile,
+  listRagNewsDocuments,
   memoryStore,
   registerUser,
   SESSION_COOKIE_NAME,
@@ -314,6 +315,16 @@ app.get("/api/news/status", (c) =>
     lastSyncDate: getLastNewsSyncDate() || "2026-11-28",
   }),
 );
+
+app.get("/api/news/list", async (c) => {
+  const limit = Math.min(80, Math.max(5, Number(c.req.query("limit") || 40)));
+  const documents = await listRagNewsDocuments(limit);
+  return c.json({
+    lastSyncDate: getLastNewsSyncDate() || "2026-11-28",
+    total: documents.length,
+    documents,
+  });
+});
 
 app.post("/api/news/sync", async (c) => {
   const body = await c.req.json().catch(() => ({}));

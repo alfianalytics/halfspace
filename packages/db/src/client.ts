@@ -188,6 +188,7 @@ export async function executeSelfHealingReadOnlySql(
 
 const LOCAL_RAG_PATH = path.join(ROOT_DIR, ".local-rag-store.json");
 let halfspaceInitPromise: Promise<void> | undefined;
+let cachedLastSyncDate = "";
 
 function loadLocalRagStore(): { lastSyncDate: string; documents: RagDocument[] } {
   try {
@@ -287,6 +288,14 @@ export async function ensureHalfspaceSchema(): Promise<void> {
             );
           `);
 
+          await client.query(`
+            CREATE TABLE IF NOT EXISTS halfspace.rag_sync_meta (
+              key TEXT PRIMARY KEY,
+              value TEXT NOT NULL,
+              updated_at TIMESTAMP DEFAULT NOW()
+            );
+          `);
+
           for (const doc of CURATED_RAG_DOCUMENTS) {
             await client.query(
               `
@@ -312,6 +321,21 @@ export async function ensureHalfspaceSchema(): Promise<void> {
               ],
             );
           }
+
+          // Hydrate persisted last_sync_date from PostgreSQL so container rebuilds never reset it
+          const metaRes = await client.query<{ value: string }>(
+            `SELECT value FROM halfspace.rag_sync_meta WHERE key = 'last_sync_date' LIMIT 1`,
+          );
+          if (metaRes.rows[0]?.value) {
+            cachedLastSyncDate = metaRes.rows[0].value;
+          } else {
+            const maxRes = await client.query<{ max_date: string | null }>(
+              `SELECT MAX(published_date) AS max_date FROM halfspace.rag_documents WHERE category = 'news'`,
+            );
+            if (maxRes.rows[0]?.max_date) {
+              cachedLastSyncDate = maxRes.rows[0].max_date;
+            }
+          }
         } finally {
           client.release();
         }
@@ -325,13 +349,18 @@ export async function ensureHalfspaceSchema(): Promise<void> {
 
 export async function upsertRagDocuments(docs: RagDocument[], syncDate?: string): Promise<number> {
   await ensureHalfspaceSchema();
+  const effectiveSyncDate = syncDate ?? (new Date().toISOString().split("T")[0] || "");
+  if (effectiveSyncDate) {
+    cachedLastSyncDate = effectiveSyncDate;
+  }
+
   const local = loadLocalRagStore();
   const byId = new Map<string, RagDocument>(local.documents.map((d) => [d.docId, d]));
   for (const d of docs) {
     byId.set(d.docId, d);
   }
   saveLocalRagStore({
-    lastSyncDate: syncDate ?? (new Date().toISOString().split("T")[0] || ""),
+    lastSyncDate: effectiveSyncDate,
     documents: Array.from(byId.values()),
   });
 
@@ -364,6 +393,16 @@ export async function upsertRagDocuments(docs: RagDocument[], syncDate?: string)
           ],
         );
       }
+      if (effectiveSyncDate) {
+        await client.query(
+          `
+          INSERT INTO halfspace.rag_sync_meta (key, value, updated_at)
+          VALUES ('last_sync_date', $1, NOW())
+          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW();
+          `,
+          [effectiveSyncDate],
+        );
+      }
     } finally {
       client.release();
     }
@@ -374,7 +413,49 @@ export async function upsertRagDocuments(docs: RagDocument[], syncDate?: string)
 }
 
 export function getLastNewsSyncDate(): string {
-  return loadLocalRagStore().lastSyncDate;
+  return cachedLastSyncDate || loadLocalRagStore().lastSyncDate;
+}
+
+export async function listRagNewsDocuments(limit = 40): Promise<RagDocument[]> {
+  await ensureHalfspaceSchema();
+  try {
+    const res = await getPgPool().query<{
+      doc_id: string;
+      title: string;
+      category: RagDocument["category"];
+      club: string | null;
+      player: string | null;
+      published_date: string;
+      source_url: string;
+      content: string;
+    }>(
+      `
+      SELECT doc_id, title, category, club, player, published_date, source_url, content
+      FROM halfspace.rag_documents
+      ORDER BY
+        CASE WHEN category = 'news' THEN 0 ELSE 1 END,
+        published_date DESC,
+        updated_at DESC
+      LIMIT $1;
+      `,
+      [limit],
+    );
+    if (res.rows.length > 0) {
+      return res.rows.map((r) => ({
+        docId: r.doc_id,
+        title: r.title,
+        category: r.category,
+        club: r.club ?? undefined,
+        player: r.player ?? undefined,
+        publishedDate: r.published_date,
+        sourceUrl: r.source_url,
+        content: r.content,
+      }));
+    }
+  } catch {
+    // fallback below
+  }
+  return loadLocalRagStore().documents.slice(0, limit);
 }
 
 /**
