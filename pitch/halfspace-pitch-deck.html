@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <title>Halfspace. — Pitch Deck (Devscale APEII Batch II)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #0B1120;
+      --bg-surface: #0F172A;
+      --bg-card: #162033;
+      --border: #334155;
+      --text-main: #F8FAFC;
+      --text-muted: #94A3B8;
+      --text-dim: #64748B;
+      --mint: #6EE7B7;
+      --sky: #38BDF8;
+      --coral: #FF6350;
+      --amber: #FBBF24;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #050811;
+      color: var(--text-main);
+      font-family: 'Archivo', system-ui, sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-editorial { font-family: 'Playfair Display', Georgia, serif; }
+    .font-tech { font-family: 'JetBrains Mono', monospace; }
+
+    /* Deck viewport & responsive 16:9 stage */
+    #deck-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 20%, #111b33 0%, #050811 75%);
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+      transform-origin: center center;
+      box-shadow: 0 32px 96px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(51, 65, 85, 0.7);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--bg-canvas);
+    }
+
+    /* Subtle tactical half-space grid backdrop */
+    .grid-bg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(51, 65, 85, 0.16) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(51, 65, 85, 0.16) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(circle at 50% 45%, black 35%, transparent 90%);
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 52px 64px 68px;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(14px) scale(0.99);
+      transition: opacity 0.35s ease, transform 0.35s ease, visibility 0.35s;
+      z-index: 1;
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0) scale(1);
+      z-index: 2;
+    }
+
+    /* Persistent slide header & footer chrome */
+    .slide-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.75);
+    }
+
+    .kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--mint);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .kicker::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--mint);
+      display: inline-block;
+    }
+
+    .slide-brand {
+      font-family: 'Playfair Display', serif;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .slide-brand span { color: var(--mint); }
+
+    h1.hero-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 68px;
+      line-height: 1.04;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    h2.slide-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 38px;
+      line-height: 1.15;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .lead {
+      font-size: 17px;
+      line-height: 1.55;
+      color: var(--text-muted);
+      max-width: 860px;
+    }
+
+    /* Layout helpers */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+    .grid-12 { display: grid; grid-template-columns: repeat(12, 1fr); gap: 20px; }
+    .col-5 { grid-column: span 5; }
+    .col-6 { grid-column: span 6; }
+    .col-7 { grid-column: span 7; }
+    .col-8 { grid-column: span 8; }
+    .col-4 { grid-column: span 4; }
+    .flex-1 { flex: 1; }
+    .mt-auto { margin-top: auto; }
+
+    .card {
+      background: rgba(22, 32, 51, 0.82);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px 22px;
+    }
+    .card-mint { border-color: rgba(110, 231, 183, 0.4); background: rgba(110, 231, 183, 0.06); }
+    .card-sky { border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.06); }
+    .card-coral { border-color: rgba(255, 99, 80, 0.4); background: rgba(255, 99, 80, 0.06); }
+
+    .tag {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      background: rgba(15, 23, 42, 0.85);
+    }
+    .tag-mint { border-color: rgba(110, 231, 183, 0.5); color: var(--mint); background: rgba(110, 231, 183, 0.1); }
+    .tag-sky { border-color: rgba(56, 189, 248, 0.5); color: var(--sky); background: rgba(56, 189, 248, 0.1); }
+    .tag-coral { border-color: rgba(255, 99, 80, 0.5); color: var(--coral); background: rgba(255, 99, 80, 0.1); }
+    .tag-amber { border-color: rgba(251, 191, 36, 0.5); color: var(--amber); background: rgba(251, 191, 36, 0.1); }
+
+    .stat-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 36px;
+      font-weight: 700;
+      line-height: 1.05;
+    }
+    .stat-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    ul.clean-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+    ul.clean-list li {
+      font-size: 14px;
+      line-height: 1.5;
+      color: #CBD5E1;
+      padding-left: 18px;
+      position: relative;
+    }
+    ul.clean-list li::before {
+      content: "▸";
+      position: absolute;
+      left: 0;
+      color: var(--mint);
+      font-weight: 700;
+    }
+    ul.clean-list.coral li::before { color: var(--coral); }
+    ul.clean-list.sky li::before { color: var(--sky); }
+
+    /* Mini data table */
+    table.mini-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    table.mini-table th {
+      text-align: left;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    table.mini-table td {
+      padding: 7px 8px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.45);
+      color: #E2E8F0;
+    }
+    table.mini-table tr.highlight td {
+      background: rgba(255, 99, 80, 0.14);
+      color: #FFF;
+      font-weight: 700;
+    }
+
+    /* Progress bar */
+    .bar-track {
+      height: 8px;
+      background: #0F172A;
+      border-radius: 99px;
+      overflow: hidden;
+      border: 1px solid rgba(51, 65, 85, 0.6);
+    }
+    .bar-fill { height: 100%; border-radius: 99px; }
+
+    /* Bottom Navigation Controls */
+    #hud {
+      position: absolute;
+      bottom: 18px;
+      left: 64px;
+      right: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 20;
+      pointer-events: none;
+    }
+    #hud > * { pointer-events: auto; }
+    .hud-meta {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .hud-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .hud-btn {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      padding: 6px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .hud-btn:hover { border-color: var(--mint); color: var(--mint); }
+    .progress-rail {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: rgba(51, 65, 85, 0.4);
+      z-index: 25;
+    }
+    #progress-bar {
+      height: 100%;
+      width: 9%;
+      background: linear-gradient(90deg, var(--mint), var(--sky));
+      transition: width 0.3s ease;
+    }
+
+    /* Print to PDF support */
+    @media print {
+      html, body { overflow: visible; background: #0B1120; }
+      #deck-shell { display: block; height: auto; }
+      #stage-wrap {
+        width: 1280px; height: auto; transform: none !important;
+        box-shadow: none; border-radius: 0; overflow: visible;
+      }
+      .slide {
+        position: relative; opacity: 1 !important; visibility: visible !important;
+        transform: none !important; width: 1280px; height: 720px;
+        page-break-after: always; break-after: page;
+        background: #0B1120;
+      }
+      #hud, .progress-rail { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="deck-shell">
+    <div id="stage-wrap">
+      <div class="grid-bg"></div>
+
+      <!-- ==================== SLIDE 1: COVER ==================== -->
+      <section class="slide active" data-title="Cover">
+        <div class="slide-top">
+          <span class="kicker">Devscale APEII Batch II • Final Project Pitch</span>
+          <span class="tag tag-mint">LIVE AT HALFSPACE.ALFIANHAKIM.WEB.ID</span>
+        </div>
+
+        <div class="flex-1" style="display:flex; flex-direction:column; justify-content:center; gap:26px;">
+          <div style="display:flex; align-items:center; gap:18px;">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="66" height="66" style="flex-shrink:0;">
+              <rect x="2" y="2" width="60" height="60" rx="14" fill="#0F172A" stroke="#334155" stroke-width="2.5" />
+              <rect x="19" y="6" width="12" height="52" fill="#6EE7B7" fill-opacity="0.15" />
+              <line x1="19" y1="6" x2="19" y2="58" stroke="#334155" stroke-width="1" stroke-dasharray="3 3" />
+              <line x1="31" y1="6" x2="31" y2="58" stroke="#334155" stroke-width="1" stroke-dasharray="3 3" />
+              <line x1="45" y1="6" x2="45" y2="58" stroke="#334155" stroke-width="1" stroke-dasharray="3 3" />
+              <path d="M15 17H22.5V28.5H35.5V17H43V47H35.5V34.5H22.5V47H15V17Z" fill="#F8FAFC" />
+              <circle cx="50" cy="43.5" r="4.5" fill="#6EE7B7" />
+            </svg>
+            <div>
+              <h1 class="hero-title">Halfspace<span style="color:var(--mint);">.</span></h1>
+              <div class="font-tech" style="font-size:13px; color:var(--sky); letter-spacing:0.12em; text-transform:uppercase; margin-top:4px;">
+                Football Intelligence &amp; Editorial Visual Report Assistant
+              </div>
+            </div>
+          </div>
+
+          <p class="lead" style="font-size:21px; color:#E2E8F0; max-width:900px;">
+            Asisten analis sepak bola berbasis <strong style="color:var(--mint);">AI Agent + PostgreSQL MCP + Hybrid RAG</strong> untuk jurnalis, kreator konten, dan staf klub — fokus utama <strong style="color:var(--sky);">Indonesia Super League (Liga 1)</strong>, dilengkapi Top 5 Liga Eropa &amp; UCL untuk demo.
+          </p>
+
+          <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:4px;">
+            <span class="tag tag-mint">8 Leagues • 23 Seasons</span>
+            <span class="tag tag-sky">Anvia v3 + MCP Producer/Consumer</span>
+            <span class="tag">Python Monte Carlo Sandbox</span>
+            <span class="tag">6 Visual Cards + Dynamic HTML Visual</span>
+            <span class="tag tag-amber">25 Golden Evals</span>
+          </div>
+        </div>
+
+        <div class="mt-auto" style="display:flex; justify-content:space-between; align-items:flex-end; padding-top:16px; border-top:1px solid rgba(51,65,85,0.6);">
+          <div>
+            <div style="font-size:15px; font-weight:700;">Alfian Hakim</div>
+            <div class="font-tech" style="font-size:11px; color:var(--text-dim);">AI Product Engineering with TypeScript — Batch II</div>
+          </div>
+          <div class="font-tech" style="font-size:12px; color:var(--mint);">
+            https://halfspace.alfianhakim.web.id &nbsp;•&nbsp; Demo: demo@halfspace.id
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 2: THE HOOK ==================== -->
+      <section class="slide" data-title="The Hook">
+        <div class="slide-top">
+          <span class="kicker">01 · The Hook</span>
+          <span class="slide-brand">Halfspace<span>.</span></span>
+        </div>
+
+        <div class="grid-12 flex-1" style="align-items:center;">
+          <div class="col-6" style="display:flex; flex-direction:column; gap:20px;">
+            <div class="tag tag-coral" style="width:fit-content;">REAL QUESTION • LIVE DATABASE 26/27</div>
+            <h2 class="slide-title" style="font-size:40px;">
+              “Seberapa besar probabilitas <span style="color:var(--coral);">Manchester United</span> degradasi musim ini?”
+            </h2>
+            <p class="lead" style="font-size:16px;">
+              Pertanyaan sekompleks ini biasanya butuh data engineer untuk query klasemen, bikin script Poisson/Monte Carlo di Python, lalu desainer grafis untuk memvisualisasikannya.
+            </p>
+            <div class="card card-mint">
+              <div class="font-tech" style="font-size:11px; color:var(--mint); margin-bottom:6px;">DENGAN HALFSPACE (1 PROMPT • &lt; 25 DETIK)</div>
+              <p style="font-size:14px; color:#E2E8F0; line-height:1.5;">
+                Agent menarik klasemen aktual dari PostgreSQL, menjalankan <strong>10.000 simulasi Monte Carlo</strong> di Python Sandbox, lalu langsung merender <strong>grafik distribusi probabilitas interaktif</strong> siap export PNG.
+              </p>
+            </div>
+          </div>
+
+          <div class="col-6">
+            <div class="card" style="background:#0B1120; border-color:rgba(255,99,80,0.45);">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                <span class="font-tech" style="font-size:11px; color:var(--coral);">PREMIER LEAGUE 26/27 • LIVE DB SNAPSHOT (MW 13)</span>
+                <span class="tag tag-coral">BOTTOM 4 ZONE</span>
+              </div>
+              <table class="mini-table">
+                <thead>
+                  <tr><th>#</th><th>Club</th><th>P</th><th>W-D-L</th><th>GD</th><th>PTS</th><th>REM</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>17</td><td>Ipswich Town</td><td>13</td><td>3-3-7</td><td>-9</td><td>12</td><td>25</td></tr>
+                  <tr><td>18</td><td>Sunderland</td><td>13</td><td>2-3-8</td><td>-12</td><td>9</td><td>25</td></tr>
+                  <tr class="highlight"><td>19</td><td>Manchester United</td><td>13</td><td>1-5-7</td><td>-14</td><td>8</td><td>25</td></tr>
+                  <tr><td>20</td><td>Crystal Palace</td><td>13</td><td>2-1-10</td><td>-17</td><td>7</td><td>25</td></tr>
+                </tbody>
+              </table>
+              <div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--border); display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                <div class="card" style="padding:12px 14px; background:#0F172A;">
+                  <div class="font-tech" style="font-size:10px; color:var(--text-dim);">MONTE CARLO ENGINE</div>
+                  <div class="font-tech" style="font-size:22px; font-weight:700; color:var(--coral); margin-top:2px;">10,000 Runs</div>
+                  <div style="font-size:11px; color:var(--text-muted);">Python Sandbox + Poisson xG</div>
+                </div>
+                <div class="card" style="padding:12px 14px; background:#0F172A;">
+                  <div class="font-tech" style="font-size:10px; color:var(--text-dim);">OUTPUT FORMAT</div>
+                  <div class="font-tech" style="font-size:22px; font-weight:700; color:var(--mint); margin-top:2px;">Inline Card</div>
+                  <div style="font-size:11px; color:var(--text-muted);">HTML/SVG + 1-Click PNG</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 3: THE PROBLEM ==================== -->
+      <section class="slide" data-title="The Problem">
+        <div class="slide-top">
+          <span class="kicker">02 · The Problem</span>
+          <span class="slide-brand">Halfspace<span>.</span></span>
+        </div>
+
+        <h2 class="slide-title">Analitik Sepak Bola Indonesia Masih Terkunci untuk Non-Coder</h2>
+        <p class="lead" style="margin-bottom:24px;">
+          Jurnalis olahraga, kreator konten, pandit, hingga staf scouting klub <strong>Indonesia Super League (Liga 1)</strong> butuh insight berbasis data tiap pekan — namun mereka tidak bisa SQL, Python, atau desain grafis cepat.
+        </p>
+
+        <div class="grid-3 flex-1">
+          <div class="card card-coral" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="font-tech" style="font-size:11px; color:var(--coral);">PAIN #01 • DATA FRAGMENTATION</div>
+            <h3 style="font-size:19px; font-weight:700;">Klik Manual Puluhan Halaman</h3>
+            <p style="font-size:14px; color:#CBD5E1; line-height:1.55;">
+              Menyalin statistik per-90 dari aplikasi skor satu per satu. Metrik modern seperti <strong>Non-Pen xG</strong>, <strong>PAdj Defense</strong>, dan <strong>Market Value EUR</strong> tidak bisa difilter otomatis per posisi murni.
+            </p>
+            <div class="mt-auto font-tech" style="font-size:12px; color:var(--coral);">→ Analisis mentok di gol &amp; assist saja</div>
+          </div>
+
+          <div class="card card-coral" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="font-tech" style="font-size:11px; color:var(--coral);">PAIN #02 • CONTEXT &amp; RULES BLINDNESS</div>
+            <h3 style="font-size:19px; font-weight:700;">Berita Cedera &amp; Regulasi Tercecer</h3>
+            <p style="font-size:14px; color:#CBD5E1; line-height:1.55;">
+              Prediksi Starting XI Liga 1 sering meleset karena luput mengecek <strong>akumulasi kartu</strong>, pemain <strong>50/50 diragukan</strong>, serta aturan wajib <strong>1 starter U-23 lokal</strong> &amp; <strong>maks 6 asing</strong>.
+            </p>
+            <div class="mt-auto font-tech" style="font-size:12px; color:var(--coral);">→ Lineup prediksi keliru &amp; rawan halusinasi</div>
+          </div>
+
+          <div class="card card-coral" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="font-tech" style="font-size:11px; color:var(--coral);">PAIN #03 • VISUAL BOTTLENECK</div>
+            <h3 style="font-size:19px; font-weight:700;">Desain Grafik Butuh 2–3 Jam</h3>
+            <p style="font-size:14px; color:#CBD5E1; line-height:1.55;">
+              Setelah angka terkumpul, tim redaksi atau kreator masih harus menunggu desainer grafis untuk membuat Radar, Pizza Chart, atau Pitch Lineup siap tayang di IG/X/artikel.
+            </p>
+            <div class="mt-auto font-tech" style="font-size:12px; color:var(--coral);">→ Cost: 2–3 jam kerja per 1 laporan</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 4: THE SOLUTION ==================== -->
+      <section class="slide" data-title="The Solution">
+        <div class="slide-top">
+          <span class="kicker">03 · The Solution</span>
+          <span class="slide-brand">Halfspace<span>.</span></span>
+        </div>
+
+        <h2 class="slide-title">Satu Meja Redaksi AI: Dari Pertanyaan Bebas → Visual Siap Tayang</h2>
+        <p class="lead" style="margin-bottom:22px;">
+          Fokus utama pada <strong style="color:var(--mint);">Indonesia Super League (Liga 1)</strong> dengan domain guardrails PSSI/LIB, sekaligus diperluas ke <strong style="color:var(--sky);">Top 5 Liga Eropa, UCL &amp; Championship</strong> (8 Liga / 23 Musim) untuk demo &amp; komparasi lintas liga.
+        </p>
+
+        <div class="grid-2 flex-1">
+          <div class="card card-mint" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="font-tech" style="font-size:11px; color:var(--mint);">MODE 1 • CONVERSATIONAL INTELLIGENCE DESK</span>
+              <span class="tag tag-mint">CHAT + MCP + RAG</span>
+            </div>
+            <h3 style="font-size:21px; font-weight:700;">Tanya Bahasa Sehari-hari, Tanpa SQL</h3>
+            <ul class="clean-list">
+              <li><strong>Scouting &amp; Budget</strong>: Filter posisi murni (&ge;35% share), U-23/lokal, PAdj defense, hingga <strong>Market Value EUR</strong> langsung dari <code>dim_player</code>.</li>
+              <li><strong>Pre-Match &amp; Lineup XI</strong>: Auto-resolve jadwal terdekat + position-aware 11 starter + cedera/akumulasi &amp; regulasi Liga 1 khusus klub Liga 1.</li>
+              <li><strong>Simulasi &amp; Custom Visual</strong>: Jalankan simulasi Python Monte Carlo + render HTML/SVG visual dinamis di luar template.</li>
+              <li><strong>UX Modern</strong>: Streaming NDJSON, Reasoning Drawer, Continue in Background, &amp; Regenerate (<code>Response 1 / 2</code>).</li>
+            </ul>
+          </div>
+
+          <div class="card card-sky" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="font-tech" style="font-size:11px; color:var(--sky);">MODE 2 • VISUAL STUDIO LAB (/studio)</span>
+              <span class="tag tag-sky">6 TEMPLATES + EXPORT PNG</span>
+            </div>
+            <h3 style="font-size:21px; font-weight:700;">Editorial Visual Cards dalam 1 Klik</h3>
+            <ul class="clean-list sky">
+              <li><strong>Team Style 24-Metric Matrix</strong>: In/Out Possession, Attack/Defence across All, Home, Away &amp; Last 6 + Key Players.</li>
+              <li><strong>Player Scouting &amp; Pizza Chart</strong>: 22 metrik persentil (0–100) + evolusi 2 musim (<code>25/26 → 26/27</code>) + badge <code>Early Season Sample</code>.</li>
+              <li><strong>Spider Radar &amp; Scatter Quadrant</strong>: Komparasi multi-pemain &amp; multi-klub bebas pilih sumbu X/Y.</li>
+              <li><strong>Dual PNG Export</strong>: Sekali klik unduh PNG 2x retina (<em>Editorial Dark</em> <code>#0F172A</code> atau <em>Transparent Clean</em>) untuk desain IG/Canva.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 5: FEATURE SHOWCASE ==================== -->
+      <section class="slide" data-title="Core Capabilities">
+        <div class="slide-top">
+          <span class="kicker">04 · Core Capabilities &amp; Live Use Cases</span>
+          <span class="slide-brand">Halfspace<span>.</span></span>
+        </div>
+
+        <h2 class="slide-title">4 Use Case Utama yang Terbukti Berjalan Live</h2>
+        <div class="grid-2 flex-1" style="margin-top:14px;">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+              <span class="tag tag-mint">01 · SCOUTING + MARKET VALUE</span>
+              <span class="font-tech" style="font-size:11px; color:var(--text-dim);">scout_players</span>
+            </div>
+            <div style="font-size:14px; color:#94A3B8; font-style:italic; margin-bottom:10px;">
+              “Cari bek sayap Liga 1 musim 25/26 untuk Dewa United dengan budget di bawah €300rb.”
+            </div>
+            <div style="font-size:13px; color:#E2E8F0; line-height:1.5;">
+              Output: <strong>Igor Inocencio (€290k, BRA)</strong>, <strong>Reva Adi Utama (€240k, Lokal IDN)</strong>, <strong>Jefferson (€295k)</strong> — lengkap dengan PAdj Defense, Long Balls/90 (progression proxy), dan Scatter Quadrant.
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+              <span class="tag tag-sky">02 · PRE-MATCH &amp; PREDICTED XI</span>
+              <span class="font-tech" style="font-size:11px; color:var(--text-dim);">get_prematch_context</span>
+            </div>
+            <div style="font-size:14px; color:#94A3B8; font-style:italic; margin-bottom:10px;">
+              “Analisis prematch Persib vs Persija / Chelsea vs Liverpool lengkap dengan XI.”
+            </div>
+            <div style="font-size:13px; color:#E2E8F0; line-height:1.5;">
+              Auto-resolve jadwal &amp; jam WIB dari <code>fact_upcoming_match</code>, 11 starter position-aware, status <strong>Confirmed Out</strong> vs <strong>50/50 Doubtful + Backup</strong>, serta regulasi U-23/Asing khusus Liga 1.
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+              <span class="tag tag-coral">03 · MONTE CARLO SANDBOX</span>
+              <span class="font-tech" style="font-size:11px; color:var(--text-dim);">run_python_analytics_sandbox</span>
+            </div>
+            <div style="font-size:14px; color:#94A3B8; font-style:italic; margin-bottom:10px;">
+              “Seberapa besar probabilitas Manchester United degradasi musim ini?”
+            </div>
+            <div style="font-size:13px; color:#E2E8F0; line-height:1.5;">
+              Tarik klasemen real-time via <code>get_league_standings</code>, jalankan 10.000 simulasi NumPy/Poisson di Python Sandbox terisolasi, lalu sajikan dalam <code>render_custom_visual</code> HTML/SVG.
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+              <span class="tag tag-amber">04 · PIZZA, RADAR &amp; CUSTOM VISUAL</span>
+              <span class="font-tech" style="font-size:11px; color:var(--text-dim);">compare_radar • render_custom_visual</span>
+            </div>
+            <div style="font-size:14px; color:#94A3B8; font-style:italic; margin-bottom:10px;">
+              “Bandingkan radar Arsenal vs Liverpool atau buatkan Pizza Chart Marc Klok.”
+            </div>
+            <div style="font-size:13px; color:#E2E8F0; line-height:1.5;">
+              Mendukung 6 template editorial siap pakai + <strong>Dynamic Custom Visual Sandbox</strong> (iframe sandboxed) saat user meminta grafik di luar template (slope chart, timeline, bar distribusi).
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 6: WORKFLOW VS AGENT ARCHITECTURE ==================== -->
+      <section class="slide" data-title="Architecture">
+        <div class="slide-top">
+          <span class="kicker">05 · Architecture — Deterministic Workflow vs. AI Agent</span>
+          <span class="slide-brand">Halfspace<span>.</span></span>
+        </div>
+
+        <h2 class="slide-title">Pemisahan Jelas: Kapan Deterministic Workflow, Kapan Agent Memutuskan</h2>
+
+        <div class="grid-12 flex-1" style="margin-top:14px; align-items:stretch;">
+          <div class="col-5 card card-sky" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="font-tech" style="font-size:11px; color:var(--sky); letter-spacing:0.08em;">1. FIXED AGENTIC WORKFLOW (DETERMINISTIC)</div>
+            <ul class="clean-list sky">
+              <li><strong>Hybrid News Sync Pipeline</strong>: Auto-sync harian post-turn + tombol manual UI, chunking &amp; upsert ke <code>halfspace.rag_documents</code>.</li>
+              <li><strong>Pre-Flight Sample &amp; Role Guardrails</strong>: Paksa <code>&ge;450</code> menit (atau <code>&ge;180</code> di 26/27 + badge Early Sample) &amp; <code>&ge;35%</code> share posisi murni.</li>
+              <li><strong>Materialized Aggregation Cache</strong>: <code>halfspace.agg_player_season_v2</code> (&lt;30ms) dengan auto-refresh schema guard.</li>
+              <li><strong>Strict Zod &amp; JSON Sanitizer</strong>: Validasi seluruh payload visual card &amp; hapus <code>undefined</code>/<code>BigInt</code> sebelum render.</li>
+            </ul>
+          </div>
+
+          <div class="col-7 card card-mint" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="font-tech" style="font-size:11px; color:var(--mint); letter-spacing:0.08em;">2. AUTONOMOUS AI AGENT LOOP (@anvia/core • MAX 8 TURNS)</div>
+            <p style="font-size:13.5px; color:#CBD5E1; line-height:1.5;">
+              Agent memilih sendiri kombinasi tool dari <strong>13 tools</strong> sesuai pertanyaan user:
+            </p>
+            <div class="grid-2" style="gap:10px;">
+              <div style="background:#0B1120; border:1px solid var(--border); border-radius:8px; padding:11px 13px;">
+                <div class="font-tech" style="font-size:10px; color:var(--mint); margin-bottom:4px;">MCP PRODUCER (liga1-intelligence-mcp)</div>
+                <div style="font-size:12px; color:#CBD5E1; line-height:1.45;">
+                  <code>scout_players</code>, <code>get_player_report</code>, <code>get_team_style_profile</code>, <code>get_prematch_context</code>, <code>get_upcoming_fixtures</code>, <code>get_league_standings</code>, <code>compare_radar</code>, <code>query_liga1_readonly_sql</code>
+                </div>
+              </div>
+              <div style="background:#0B1120; border:1px solid var(--border); border-radius:8px; padding:11px 13px;">
+                <div class="font-tech" style="font-size:10px; color:var(--sky); margin-bottom:4px;">MCP CONSUMER + RAG + SANDBOX</div>
+                <div style="font-size:12px; color:#CBD5E1; line-height:1.45;">
+                  <code>search_liga1_knowledge_rag</code> (Hybrid RAG), <code>search_live_football_web</code> (Tavily Web MCP), <code>run_python_analytics_sandbox</code>, <code>render_custom_visual</code>, <code>remember_user_fact</code>
+                </div>
+              </div>
+            </div>
+            <div style="background:#0B1120; border:1px dashed rgba(110,231,183,0.4); border-radius:8px; padding:10px 14px; font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--mint);">
+              User Prompt → Anvia Agent → MCP/RAG/Python → Zod Visual Card + Cited Narrative → Anvia Lens Trace
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 7: TECH STACK & DEPLOYMENT ==================== -->
+      <section class="slide" data-title="Tech Stack">
+        <div class="slide-top">
+          <span class="kicker">06 · Tech Stack &amp; Production Infrastructure</span>
+          <span class="slide-brand">Halfspace<span>.</span></span>
+        </div>
+
+        <h2 class="slide-title">Full-Stack TypeScript Monorepo, Live di VPS dengan HTTPS</h2>
+
+        <div class="grid-3 flex-1" style="margin-top:14px;">
+          <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+            <span class="tag tag-mint" style="width:fit-content;">AI &amp; AGENT LAYER</span>
+            <ul class="clean-list">
+              <li><strong>@anvia/core, @anvia/server, @anvia/react-ui</strong> (streaming <code>anvia.client.v3</code> NDJSON)</li>
+              <li><strong>LLM Gateway</strong>: Sumopod OpenAI-compatible (default <code>deepseek-v4-pro</code>, switchable GPT-5.4 / Claude / Gemini)</li>
+              <li><strong>MCP</strong>: <code>@modelcontextprotocol/server</code> mounted at <code>/mcp</code> + stdio</li>
+              <li><strong>Python Sandbox</strong>: Guarded NumPy/SciPy execution for Monte Carlo</li>
+            </ul>
+          </div>
+
+          <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+            <span class="tag tag-sky" style="width:fit-content;">WEB &amp; API MONOREPO</span>
+            <ul class="clean-list sky">
+              <li><strong>pnpm Workspace</strong>: <code>apps/api</code>, <code>apps/web</code>, <code>packages/db</code>, <code>packages/agents</code>, <code>packages/mcp-server</code></li>
+              <li><strong>Backend</strong>: Hono + Zod + Single-Origin Static SPA + Cookie Auth (<code>scrypt</code> + HMAC-SHA256)</li>
+              <li><strong>Frontend</strong>: React + Vite 8 + TanStack Router + Tailwind + <code>html-to-image</code> PNG export</li>
+            </ul>
+          </div>
+
+          <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+            <span class="tag tag-amber" style="width:fit-content;">DATA &amp; PRODUCTION VPS</span>
+            <ul class="clean-list">
+              <li><strong>Tencent VPS (PostgreSQL)</strong>: Schema <code>sofascore</code> (strictly <code>BEGIN READ ONLY</code>) + schema <code>halfspace</code> (users, chat sessions, RAG, cache)</li>
+              <li><strong>Sumopod VPS</strong>: Docker Compose container <code>halfspace-app</code> + <strong>Caddy Reverse Proxy</strong> Auto-HTTPS Let's Encrypt</li>
+              <li><strong>Domain</strong>: <code>https://halfspace.alfianhakim.web.id</code></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 8: EVALS, GUARDRAILS & OBSERVABILITY ==================== -->
+      <section class="slide" data-title="Evals & Observability">
+        <div class="slide-top">
+          <span class="kicker">07 · Evals, Data Safety &amp; Observability</span>
+          <span class="slide-brand">Halfspace<span>.</span></span>
+        </div>
+
+        <h2 class="slide-title">Bukan Sekadar Chatbot: Terukur dengan Evals &amp; Guardrails Ketat</h2>
+
+        <div class="grid-12 flex-1" style="margin-top:14px;">
+          <div class="col-7 card" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="font-tech" style="font-size:11px; color:var(--mint);">@anvia/core/evals — 25 GOLDEN TEST CASES</span>
+              <span class="tag tag-mint">packages/agents/src/evals</span>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:5px;">
+                  <span><strong>1. Scouting &amp; Numerical Grounding</strong> (PAdj, proxies, 450m/180m, 35% share)</span>
+                  <span class="font-tech" style="color:var(--mint);">10 Cases</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:40%; background:var(--mint);"></div></div>
+              </div>
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:5px;">
+                  <span><strong>2. Pre-Match Lineup, News &amp; Liga 1 Rules</strong> (50/50 Doubtful, U-23, Foreign, [doc_id])</span>
+                  <span class="font-tech" style="color:var(--sky);">8 Cases</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:32%; background:var(--sky);"></div></div>
+              </div>
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:5px;">
+                  <span><strong>3. Out-of-Scope Abstention</strong> (Gaji privat, rekam medis, GPS km/h, odds judi)</span>
+                  <span class="font-tech" style="color:var(--coral);">7 Cases</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:28%; background:var(--coral);"></div></div>
+              </div>
+            </div>
+
+            <div style="margin-top:auto; padding:12px 14px; background:#0B1120; border:1px solid var(--border); border-radius:8px; font-size:12.5px; color:#CBD5E1;">
+              <strong>Domain Integrity Rules:</strong> <code>key_pass</code> sudah termasuk assist (tidak pernah dijumlahkan ulang); <code>accurate_long_balls</code> &amp; <code>opp_half_passes</code> menjadi proxy tervalidasi saat Progressive Passes tidak tersedia.
+            </div>
+          </div>
+
+          <div class="col-5 card card-sky" style="display:flex; flex-direction:column; gap:12px;">
+            <span class="font-tech" style="font-size:11px; color:var(--sky);">OBSERVABILITY &amp; SQL SAFETY</span>
+            <ul class="clean-list sky">
+              <li><strong>Dual Tracing</strong>: Self-hosted <strong>Anvia Lens</strong> + <strong>In-App Trace Drawer</strong> di header chat (tampil latency, model, MCP tools, RAG doc IDs).</li>
+              <li><strong>Read-Only DB Lock</strong>: <code>BEGIN READ ONLY</code> + regex block mutasi + <code>statement_timeout</code> + auto <code>LIMIT 50</code>.</li>
+              <li><strong>Self-Healing SQL</strong>: Jika query gagal (<code>42703</code>/<code>42P01</code>), tool otomatis melampirkan kamus kolom eksak <code>sofascore.*</code> agar agent memperbaiki SQL sendiri.</li>
+              <li><strong>Transparent Reasoning</strong>: Collapsible <em>Analyst Reasoning Process</em> drawer di setiap jawaban.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 9: CHALLENGES & SOLUTIONS ==================== -->
+      <section class="slide" data-title="Challenges">
+        <div class="slide-top">
+          <span class="kicker">08 · Real Engineering Challenges &amp; Solutions</span>
+          <span class="slide-brand">Halfspace<span>.</span></span>
+        </div>
+
+        <h2 class="slide-title">4 Tantangan Nyata di Produksi &amp; Bagaimana Kami Menyelesaikannya</h2>
+
+        <div class="grid-2 flex-1" style="margin-top:14px;">
+          <div class="card">
+            <div class="font-tech" style="font-size:11px; color:var(--coral); margin-bottom:6px;">CHALLENGE 01 • CROSS-LEAGUE LEAKAGE (ADR 0021)</div>
+            <p style="font-size:13px; color:#94A3B8; margin-bottom:8px;">
+              Preview Liverpool vs Chelsea sempat kemasukan berita Persija, aturan kuota 6 asing Liga 1, dan Cole Palmer dipasang jadi CB.
+            </p>
+            <p style="font-size:13px; color:#E2E8F0; border-left:2px solid var(--mint); padding-left:10px;">
+              <strong>Fix:</strong> Scope RAG &amp; kuota ketat ke <code>tournamentId === 1015</code> + <strong>3-pass position-aware XI slot matcher</strong> sesuai formasi.
+            </p>
+          </div>
+
+          <div class="card">
+            <div class="font-tech" style="font-size:11px; color:var(--coral); margin-bottom:6px;">CHALLENGE 02 • FALSE ABSTENTION &amp; STALE CACHE (ADR 0019)</div>
+            <p style="font-size:13px; color:#94A3B8; margin-bottom:8px;">
+              Agent menolak query transfer budget karena <code>market_value</code> belum diekspos &amp; cache <code>agg_player_season_v2</code> belum punya kolom baru.
+            </p>
+            <p style="font-size:13px; color:#E2E8F0; border-left:2px solid var(--mint); padding-left:10px;">
+              <strong>Fix:</strong> Ekspos <code>marketValueEur</code> + cache-read guard otomatis refresh 1x + perjelas prompt abstention (market value vs gaji privat).
+            </p>
+          </div>
+
+          <div class="card">
+            <div class="font-tech" style="font-size:11px; color:var(--coral); margin-bottom:6px;">CHALLENGE 03 • STRICT JSON &amp; STREAMING PROXY (ADR 0008, 0017)</div>
+            <p style="font-size:13px; color:#94A3B8; margin-bottom:8px;">
+              Tool output yang berisi <code>undefined</code>/<code>BigInt</code> bikin model gateway error, dan reverse proxy standar menahan chunk streaming NDJSON.
+            </p>
+            <p style="font-size:13px; color:#E2E8F0; border-left:2px solid var(--mint); padding-left:10px;">
+              <strong>Fix:</strong> Deep <code>toStrictJson</code> sanitizer di layer tools + Caddy reverse proxy dengan <code>flush_interval -1</code>.
+            </p>
+          </div>
+
+          <div class="card">
+            <div class="font-tech" style="font-size:11px; color:var(--coral); margin-bottom:6px;">CHALLENGE 04 • SIMULATION SANITY &amp; BACKGROUND UX (ADR 0014, 0015)</div>
+            <p style="font-size:13px; color:#94A3B8; margin-bottom:8px;">
+              LLM sempat salah indeks array ascending saat hitung zona degradasi, dan user yang pindah halaman memutus stream analisis panjang.
+            </p>
+            <p style="font-size:13px; color:#E2E8F0; border-left:2px solid var(--mint); padding-left:10px;">
+              <strong>Fix:</strong> Sanity-check rule + decoupled background stream pump dengan modal konfirmasi <em>Lanjut di Background</em>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 10: WINS & IMPACT ==================== -->
+      <section class="slide" data-title="Wins & Impact">
+        <div class="slide-top">
+          <span class="kicker">09 · Key Wins &amp; Engineering Highlights</span>
+          <span class="slide-brand">Halfspace<span>.</span></span>
+        </div>
+
+        <h2 class="slide-title">Dari Ide PRD ke Produk Live yang Bisa Langsung Dipakai Hari Ini</h2>
+
+        <div class="grid-4" style="margin:18px 0 22px;">
+          <div class="card card-mint">
+            <div class="stat-num" style="color:var(--mint);">&lt; 30s</div>
+            <div class="stat-label">Vs 2–3 Jam Manual</div>
+          </div>
+          <div class="card card-sky">
+            <div class="stat-num" style="color:var(--sky);">8 / 23</div>
+            <div class="stat-label">Leagues / Seasons DB</div>
+          </div>
+          <div class="card">
+            <div class="stat-num" style="color:var(--amber);">6 + ∞</div>
+            <div class="stat-label">Preset + Custom HTML</div>
+          </div>
+          <div class="card">
+            <div class="stat-num" style="color:var(--text-main);">22 ADRs</div>
+            <div class="stat-label">Documented Decisions</div>
+          </div>
+        </div>
+
+        <div class="grid-2 flex-1">
+          <div class="card">
+            <div class="font-tech" style="font-size:11px; color:var(--mint); margin-bottom:10px;">PRODUCT WINS</div>
+            <ul class="clean-list">
+              <li><strong>Zero-Friction Demo</strong>: Login 1-klik akun demo (<code>demo@halfspace.id</code>) + registrasi akun analis mandiri.</li>
+              <li><strong>Publication-Ready Visuals</strong>: Dual-mode PNG export (Editorial Dark / Transparent) + Regenerate <code>Response 1 / 2</code>.</li>
+              <li><strong>Domain-Faithful Liga 1</strong>: PAdj defense, true positional share &ge;35%, progression proxies, &amp; regulasi PSSI/LIB.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="font-tech" style="font-size:11px; color:var(--sky); margin-bottom:10px;">ENGINEERING WINS</div>
+            <ul class="clean-list sky">
+              <li><strong>Single-Origin Docker + Auto-HTTPS</strong>: Live di <code>https://halfspace.alfianhakim.web.id</code> dengan Caddy + Tencent PostgreSQL.</li>
+              <li><strong>Reusable MCP Server</strong>: <code>/mcp</code> bisa langsung disambungkan ke Claude Desktop / Cursor / agent lain.</li>
+              <li><strong>Software Factory Discipline</strong>: Setiap keputusan arsitektur tercatat di <code>docs/decision/0001..0022</code> + <code>AGENTS.md</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 11: LIVE DEMO & CLOSING ==================== -->
+      <section class="slide" data-title="Live Demo & Q&A">
+        <div class="slide-top">
+          <span class="kicker">10 · Live Demo &amp; Q&amp;A</span>
+          <span class="slide-brand">Halfspace<span>.</span></span>
+        </div>
+
+        <div class="flex-1" style="display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; gap:24px;">
+          <span class="tag tag-mint">TRY IT LIVE RIGHT NOW</span>
+          <h1 class="hero-title" style="font-size:56px;">
+            Ready to Scout with <span style="color:var(--mint);">Halfspace.</span>?
+          </h1>
+          <div class="card card-mint" style="padding:20px 36px; display:inline-flex; flex-direction:column; gap:8px; align-items:center;">
+            <div class="font-tech" style="font-size:22px; font-weight:700; color:var(--mint);">
+              https://halfspace.alfianhakim.web.id
+            </div>
+            <div class="font-tech" style="font-size:13px; color:#CBD5E1;">
+              1-Click Demo Login &nbsp;•&nbsp; <code>demo@halfspace.id</code> / <code>halfspace-demo</code>
+            </div>
+          </div>
+
+          <div class="grid-3" style="width:100%; max-width:960px; margin-top:8px; text-align:left;">
+            <div class="card" style="padding:14px 16px;">
+              <div class="font-tech" style="font-size:10px; color:var(--coral); margin-bottom:4px;">DEMO PROMPT 1 (HOOK)</div>
+              <div style="font-size:12.5px; color:#E2E8F0;">“Seberapa besar probabilitas Manchester United degradasi musim ini? Buat visualnya.”</div>
+            </div>
+            <div class="card" style="padding:14px 16px;">
+              <div class="font-tech" style="font-size:10px; color:var(--mint); margin-bottom:4px;">DEMO PROMPT 2 (LIGA 1)</div>
+              <div style="font-size:12.5px; color:#E2E8F0;">“Cari bek sayap Liga 1 25/26 untuk Dewa United budget &lt; €300rb.”</div>
+            </div>
+            <div class="card" style="padding:14px 16px;">
+              <div class="font-tech" style="font-size:10px; color:var(--sky); margin-bottom:4px;">DEMO PROMPT 3 (PRE-MATCH)</div>
+              <div style="font-size:12.5px; color:#E2E8F0;">“Preview Persib vs Persija &amp; prediksi XI sesuai aturan U-23/asing.”</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-auto" style="display:flex; justify-content:space-between; align-items:center; padding-top:14px; border-top:1px solid rgba(51,65,85,0.6); font-size:12px; color:var(--text-dim);">
+          <span class="font-tech">THANK YOU • QUESTIONS WELCOME</span>
+          <span class="font-tech">ALFIAN HAKIM — DEVSCALE APEII BATCH II</span>
+        </div>
+      </section>
+
+      <!-- Bottom HUD -->
+      <div id="hud">
+        <div class="hud-meta">
+          <span id="slide-counter">01 / 11</span>
+          <span>•</span>
+          <span id="slide-label">Cover</span>
+        </div>
+        <div class="hud-controls">
+          <button class="hud-btn" id="btn-video" title="Play Promo Video (V)" style="border-color:rgba(110,231,183,0.5); color:var(--mint);">▶ Promo Video</button>
+          <button class="hud-btn" id="btn-prev" title="Previous (←)">← Prev</button>
+          <button class="hud-btn" id="btn-next" title="Next (→ / Space)">Next →</button>
+          <button class="hud-btn" id="btn-fs" title="Fullscreen (F)">Fullscreen</button>
+          <button class="hud-btn" id="btn-print" title="Export PDF (Ctrl+P)">PDF</button>
+        </div>
+      </div>
+
+      <!-- Promo Video Modal -->
+      <div id="video-modal" style="display:none; position:absolute; inset:0; z-index:40; background:rgba(5,8,17,0.92); align-items:center; justify-content:center; padding:36px;">
+        <div style="width:100%; max-width:980px; background:#0B1120; border:1px solid var(--border); border-radius:12px; overflow:hidden; box-shadow:0 32px 80px rgba(0,0,0,0.8);">
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 18px; border-bottom:1px solid var(--border);">
+            <span class="font-tech" style="font-size:12px; color:var(--mint);">HALFSPACE. OFFICIAL PROMO VIDEO (1m 25s • 1080p)</span>
+            <button class="hud-btn" id="btn-close-video">✕ Close (Esc)</button>
+          </div>
+          <video id="promo-player" controls preload="metadata" style="width:100%; display:block; background:#000;">
+            <source src="./halfspace-promo.mp4" type="video/mp4" />
+            <source src="./promo-video/halfspace-promo.mp4" type="video/mp4" />
+          </video>
+        </div>
+      </div>
+
+      <div class="progress-rail"><div id="progress-bar"></div></div>
+    </div>
+  </div>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const counter = document.getElementById('slide-counter');
+    const label = document.getElementById('slide-label');
+    const bar = document.getElementById('progress-bar');
+    const stage = document.getElementById('stage-wrap');
+    let idx = 0;
+
+    function scaleStage() {
+      const pad = 24;
+      const sx = (window.innerWidth - pad) / 1280;
+      const sy = (window.innerHeight - pad) / 720;
+      const s = Math.min(sx, sy, 1.35);
+      stage.style.transform = `scale(${s})`;
+    }
+    window.addEventListener('resize', scaleStage);
+    scaleStage();
+
+    function show(n) {
+      idx = Math.max(0, Math.min(slides.length - 1, n));
+      slides.forEach((el, i) => el.classList.toggle('active', i === idx));
+      counter.textContent = `${String(idx + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+      label.textContent = slides[idx].dataset.title || '';
+      bar.style.width = `${((idx + 1) / slides.length) * 100}%`;
+    }
+
+    document.getElementById('btn-prev').onclick = () => show(idx - 1);
+    document.getElementById('btn-next').onclick = () => show(idx + 1);
+    document.getElementById('btn-print').onclick = () => window.print();
+    document.getElementById('btn-fs').onclick = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    };
+
+    const videoModal = document.getElementById('video-modal');
+    const promoPlayer = document.getElementById('promo-player');
+    function openVideo() {
+      videoModal.style.display = 'flex';
+      promoPlayer.play?.().catch(() => {});
+    }
+    function closeVideo() {
+      promoPlayer.pause?.();
+      videoModal.style.display = 'none';
+    }
+    document.getElementById('btn-video').onclick = openVideo;
+    document.getElementById('btn-close-video').onclick = closeVideo;
+    videoModal.onclick = (e) => { if (e.target === videoModal) closeVideo(); };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && videoModal.style.display === 'flex') { closeVideo(); return; }
+      if (videoModal.style.display === 'flex') return;
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(idx + 1); }
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(idx - 1); }
+      if (e.key === 'Home') show(0);
+      if (e.key === 'End') show(slides.length - 1);
+      if (e.key.toLowerCase() === 'f') document.getElementById('btn-fs').click();
+      if (e.key.toLowerCase() === 'v') openVideo();
+    });
+
+    show(0);
+  </script>
+</body>
+</html>
