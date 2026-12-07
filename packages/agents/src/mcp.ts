@@ -18,19 +18,24 @@ function loadClients(): McpClient[] {
       mcpServers?: Record<string, McpServerConfig>;
     };
 
-    return Object.entries(mcpServers).map(
-      ([name, config]) =>
-        new McpClient({
-          name,
-          versionNegotiation: { mode: "auto" },
-          transport: {
-            type: "streamableHttp",
-            url: config.url,
-            headers: config.headers,
-            ssrfProtection: config.ssrfProtection ?? "disabled",
-          },
-        }),
-    );
+    const mcpApiKey = (process.env.MCP_API_KEY || "").trim();
+
+    return Object.entries(mcpServers).map(([name, config]) => {
+      const mergedHeaders: Record<string, string> = { ...(config.headers ?? {}) };
+      if (mcpApiKey && !mergedHeaders.Authorization && !mergedHeaders.authorization) {
+        mergedHeaders.Authorization = `Bearer ${mcpApiKey}`;
+      }
+      return new McpClient({
+        name,
+        versionNegotiation: { mode: "auto" },
+        transport: {
+          type: "streamableHttp",
+          url: config.url,
+          headers: mergedHeaders,
+          ssrfProtection: config.ssrfProtection ?? "disabled",
+        },
+      });
+    });
   } catch {
     return [];
   }

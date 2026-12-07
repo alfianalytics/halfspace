@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -468,9 +469,34 @@ app.delete("/api/session/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-// Mount MCP Producer Server at `/mcp` (`liga1-intelligence-mcp`)
+// Mount MCP Producer Server at `/mcp` (`liga1-intelligence-mcp`) — protected by `MCP_API_KEY`
 const mcpHandler = createMcpHandler(() => createLiga1McpServer());
-app.all("/mcp", (c) => mcpHandler.fetch(c.req.raw));
+
+function hasValidMcpKey(c: any): boolean {
+  const expected = (process.env.MCP_API_KEY || "").trim();
+  if (!expected) return false;
+  const authHeader = c.req.header("authorization") || "";
+  const bearer = authHeader.toLowerCase().startsWith("bearer ")
+    ? authHeader.slice(7).trim()
+    : undefined;
+  const candidate = (bearer || c.req.header("x-mcp-api-key") || c.req.header("x-api-key") || "").trim();
+  if (!candidate) return false;
+  const a = Buffer.from(candidate);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+app.all("/mcp", (c) => {
+  if (!hasValidMcpKey(c)) {
+    return c.json(
+      {
+        error: "Unauthorized. Pass Authorization: Bearer <MCP_API_KEY> (or x-mcp-api-key header).",
+      },
+      401,
+    );
+  }
+  return mcpHandler.fetch(c.req.raw);
+});
 
 // Serve built React SPA (`apps/web/dist`) in production single-origin container
 if (HAS_WEB_DIST) {
