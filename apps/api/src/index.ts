@@ -21,12 +21,10 @@ import {
   buildStudioPlayerScatter,
   buildStudioTeamScatter,
   createSessionToken,
-  DEMO_ACCOUNT,
   ensureDemoUser,
   ensureHalfspaceSchema,
   fetchLeagueTeamStyles,
   fetchSeasonPlayerCohort,
-  getDemoUser,
   getFeaturedLiga1Fixtures,
   getLastNewsSyncDate,
   getStudioOptions,
@@ -86,7 +84,6 @@ app.get("/api/auth/me", (c) => {
     return c.json({
       authenticated: false,
       user: null,
-      demoHint: { email: DEMO_ACCOUNT.email, password: DEMO_ACCOUNT.password },
     });
   }
   return c.json({ authenticated: true, user });
@@ -100,12 +97,6 @@ app.post("/api/auth/login", async (c) => {
   if (!user) {
     return c.json({ error: "Email atau password salah." }, 401);
   }
-  setAuthCookie(c, user);
-  return c.json({ authenticated: true, user });
-});
-
-app.post("/api/auth/demo", async (c) => {
-  const user = await getDemoUser();
   setAuthCookie(c, user);
   return c.json({ authenticated: true, user });
 });

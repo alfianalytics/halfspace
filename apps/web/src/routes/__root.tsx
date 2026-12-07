@@ -31,7 +31,6 @@ export type SessionItem = {
 
 type RootLoaderData = {
   user: AuthUserInfo | null;
-  demoHint?: { email: string; password: string };
   sessions: SessionItem[];
   lastSyncDate: string;
 };
@@ -43,14 +42,12 @@ async function loadRootData(): Promise<RootLoaderData> {
       ? ((await authRes.json()) as {
           authenticated: boolean;
           user: AuthUserInfo | null;
-          demoHint?: { email: string; password: string };
         })
       : { authenticated: false, user: null };
 
     if (!authData.authenticated || !authData.user) {
       return {
         user: null,
-        demoHint: authData.demoHint,
         sessions: [],
         lastSyncDate: "2026-12-02",
       };
@@ -76,7 +73,7 @@ export const Route = createRootRoute({
 });
 
 function RootLayout() {
-  const { user, demoHint, sessions, lastSyncDate } = Route.useLoaderData();
+  const { user, sessions, lastSyncDate } = Route.useLoaderData();
   const router = useRouter();
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
@@ -114,7 +111,6 @@ function RootLayout() {
   if (!user) {
     return (
       <LoginGate
-        demoHint={demoHint}
         onAuthenticated={() => {
           void router.invalidate();
         }}

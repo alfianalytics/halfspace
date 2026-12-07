@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, KeyRound, Loader2, ShieldCheck, Sparkles, UserPlus } from "lucide-react";
+import { KeyRound, Loader2, ShieldCheck, UserPlus } from "lucide-react";
 
 const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
@@ -11,38 +11,16 @@ export type AuthUserInfo = {
 };
 
 type LoginGateProps = {
-  demoHint?: { email: string; password: string };
   onAuthenticated: () => void;
 };
 
-export function LoginGate({ demoHint, onAuthenticated }: LoginGateProps) {
+export function LoginGate({ onAuthenticated }: LoginGateProps) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [demoLoading, setDemoLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  async function handleDemoLogin() {
-    setDemoLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`${baseUrl}/api/auth/demo`, {
-        method: "POST",
-        credentials: "include",
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Gagal masuk akun demo.");
-      }
-      onAuthenticated();
-    } catch (err: any) {
-      setError(err?.message || "Gagal masuk akun demo.");
-    } finally {
-      setDemoLoading(false);
-    }
-  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -102,34 +80,7 @@ export function LoginGate({ demoHint, onAuthenticated }: LoginGateProps) {
           </p>
         </div>
 
-        {/* 1-Click Demo Account Card */}
-        <div className="px-7 pt-5 pb-4 bg-[#111827]/70 border-b border-[#334155]">
-          <button
-            type="button"
-            disabled={demoLoading || loading}
-            onClick={() => void handleDemoLogin()}
-            className="w-full flex items-center justify-between gap-3 rounded-lg bg-[#6EE7B7] hover:bg-[#34D399] text-[#0F172A] px-4 py-3 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
-          >
-            <span className="flex items-center gap-2">
-              {demoLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Sparkles className="w-4 h-4" />
-              )}
-              Masuk Langsung dengan Akun Demo
-            </span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-
-          <div className="mt-2.5 flex items-center justify-between font-tech text-[10px] text-[#94A3B8] px-0.5">
-            <span>DEMO CREDENTIALS</span>
-            <span className="text-[#CBD5E1]">
-              {demoHint?.email || "demo@halfspace.id"} / {demoHint?.password || "halfspace-demo"}
-            </span>
-          </div>
-        </div>
-
-        {/* Standard Email / Password Form */}
+        {/* Email / Password Login & Registration Form */}
         <form onSubmit={(e) => void handleSubmit(e)} className="px-7 py-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#CBD5E1] flex items-center gap-1.5">
@@ -182,7 +133,7 @@ export function LoginGate({ demoHint, onAuthenticated }: LoginGateProps) {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="demo@halfspace.id"
+              placeholder="nama@email.com"
               className="w-full rounded-lg border border-[#334155] bg-[#0F172A] px-3 py-2 text-xs text-[#F8FAFC] placeholder-[#475569] focus:outline-none focus:border-[#38BDF8]"
             />
           </div>
@@ -209,13 +160,13 @@ export function LoginGate({ demoHint, onAuthenticated }: LoginGateProps) {
 
           <button
             type="submit"
-            disabled={loading || demoLoading}
-            className="w-full flex items-center justify-center gap-2 rounded-lg border border-[#38BDF8]/50 bg-[#1E293B] hover:bg-[#38BDF8]/20 text-[#F8FAFC] px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            disabled={loading}
+            className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#6EE7B7] hover:bg-[#34D399] text-[#0F172A] px-4 py-2.5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
           >
             {loading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
-              <ShieldCheck className="w-3.5 h-3.5 text-[#38BDF8]" />
+              <ShieldCheck className="w-3.5 h-3.5" />
             )}
             {mode === "login" ? "Masuk ke Halfspace" : "Daftar & Masuk"}
           </button>
