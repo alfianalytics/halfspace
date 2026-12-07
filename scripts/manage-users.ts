@@ -5,7 +5,6 @@ import {
   upsertInvitedUser,
   type AuthUser,
 } from "../packages/db/src/index.js";
-import "dotenv/config";
 
 async function main() {
   const [action, ...rest] = process.argv.slice(2);
