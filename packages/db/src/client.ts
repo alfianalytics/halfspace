@@ -645,49 +645,96 @@ export class HalfspaceMemoryStore implements MemoryStore {
 
   async clear(args: MemoryClearOptions): Promise<void> {
     const sessionId = args.scope.sessionId ?? "default";
+    const userId = args.scope.userId;
     const local = readLocalSessions();
-    delete local[sessionId];
-    writeLocalSessions(local);
+    if (!userId || local[sessionId]?.userId === userId) {
+      delete local[sessionId];
+      writeLocalSessions(local);
+    }
     try {
-      await getPgPool().query(`DELETE FROM halfspace.chat_sessions WHERE session_id = $1`, [sessionId]);
+      if (userId) {
+        await getPgPool().query(
+          `DELETE FROM halfspace.chat_sessions WHERE session_id = $1 AND user_id = $2`,
+          [sessionId, userId],
+        );
+      } else {
+        await getPgPool().query(`DELETE FROM halfspace.chat_sessions WHERE session_id = $1`, [sessionId]);
+      }
     } catch {
       // ignore
     }
   }
 
-  async listSessions(limit = 50): Promise<Array<{ id: string; title: string; updatedAt: string }>> {
+  async listSessions(
+    limit = 50,
+    userId?: string,
+  ): Promise<Array<{ id: string; title: string; updatedAt: string }>> {
     await ensureHalfspaceSchema();
     try {
-      const res = await getPgPool().query(
-        `SELECT session_id AS id, title, updated_at AS "updatedAt"
-         FROM halfspace.chat_sessions
-         ORDER BY updated_at DESC
-         LIMIT $1`,
-        [limit],
-      );
-      if (res.rows.length > 0) {
-        return res.rows.map((r) => ({
-          id: String(r.id),
-          title: String(r.title),
-          updatedAt: new Date(r.updatedAt).toISOString(),
-        }));
-      }
+      const res = userId
+        ? await getPgPool().query(
+            `SELECT session_id AS id, title, updated_at AS "updatedAt"
+             FROM halfspace.chat_sessions
+             WHERE user_id = $1
+             ORDER BY updated_at DESC
+             LIMIT $2`,
+            [userId, limit],
+          )
+        : await getPgPool().query(
+            `SELECT session_id AS id, title, updated_at AS "updatedAt"
+             FROM halfspace.chat_sessions
+             ORDER BY updated_at DESC
+             LIMIT $1`,
+            [limit],
+          );
+      return res.rows.map((r) => ({
+        id: String(r.id),
+        title: String(r.title),
+        updatedAt: new Date(r.updatedAt).toISOString(),
+      }));
     } catch {
       // Fallback
     }
-    const local = Object.values(readLocalSessions());
+    const local = Object.values(readLocalSessions()).filter((s) => !userId || s.userId === userId);
     return local
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .slice(0, limit)
       .map((s) => ({ id: s.sessionId, title: s.title, updatedAt: s.updatedAt }));
   }
 
-  async getSessionConversation(sessionId: string): Promise<{
+  async getSessionConversation(
+    sessionId: string,
+    userId?: string,
+  ): Promise<{
     sessionId: string;
     title: string;
     messages: Array<{ message: Message }>;
   } | null> {
-    const msgs = await this.load({ scope: { sessionId } });
+    await ensureHalfspaceSchema();
+    try {
+      const res = await getPgPool().query(
+        `SELECT user_id, messages FROM halfspace.chat_sessions WHERE session_id = $1 LIMIT 1`,
+        [sessionId],
+      );
+      if (res.rows[0]) {
+        if (userId && res.rows[0].user_id !== userId) {
+          return null;
+        }
+        const items = (res.rows[0].messages ?? []) as Array<{ message: Message }>;
+        const msgs = items.map((i) => i.message);
+        if (msgs.length === 0) return null;
+        return {
+          sessionId,
+          title: extractFirstUserTitle(msgs),
+          messages: msgs.map((m) => ({ message: m })),
+        };
+      }
+    } catch {
+      // Fallback
+    }
+    const local = readLocalSessions()[sessionId];
+    if (!local || (userId && local.userId !== userId)) return null;
+    const msgs = local.messages.map((m) => m.message);
     if (msgs.length === 0) return null;
     return {
       sessionId,

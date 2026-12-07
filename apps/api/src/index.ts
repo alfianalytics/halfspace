@@ -451,9 +451,10 @@ app.post("/api/chat", async (c) => {
   return createClientStreamResponse({ events });
 });
 
-// Session History & Background Run Status Endpoints
+// Session History & Background Run Status Endpoints (per-user isolated)
 app.get("/api/session", async (c) => {
-  const sessions = await memoryStore.listSessions(50);
+  const userId = c.get("user")?.id;
+  const sessions = await memoryStore.listSessions(50, userId);
   return c.json({ sessions });
 });
 
@@ -479,7 +480,8 @@ app.post("/api/session/:id/stop", (c) => {
 
 app.get("/api/session/:id", async (c) => {
   const id = c.req.param("id");
-  const conversation = await memoryStore.getSessionConversation(id);
+  const userId = c.get("user")?.id;
+  const conversation = await memoryStore.getSessionConversation(id, userId);
   if (!conversation) {
     return c.json({ conversation: { messages: [] } });
   }
@@ -488,7 +490,8 @@ app.get("/api/session/:id", async (c) => {
 
 app.delete("/api/session/:id", async (c) => {
   const id = c.req.param("id");
-  await memoryStore.clear({ scope: { sessionId: id } });
+  const userId = c.get("user")?.id;
+  await memoryStore.clear({ scope: { sessionId: id, userId } });
   return c.json({ ok: true });
 });
 

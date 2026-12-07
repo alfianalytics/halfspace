@@ -33,7 +33,8 @@ docs/
 │   ├── 0023-persistent-rag-sync-news-drawer-and-live-prematch-web.md
 │   ├── 0024-side-aware-prematch-xi-roster-guard-and-pitch-mirror.md
 │   ├── 0025-mcp-http-api-key-authentication.md
-│   └── 0026-invite-only-auth-and-admin-user-management.md
+│   ├── 0026-invite-only-auth-and-admin-user-management.md
+│   └── 0027-per-user-session-isolation.md
 ├── product/                   # Product scope, domain rules, and Open Questions
 │   ├── 0001-halfspace-scope.md
 │   ├── 0002-player-scouting-and-metrics.md
