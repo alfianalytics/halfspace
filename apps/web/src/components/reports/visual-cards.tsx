@@ -452,11 +452,12 @@ export function PrematchLineupCard({ card }: { card: any }) {
 
         {(team.startingXI ?? []).map((p: any) => {
           const leftPct = isAway ? 100 - p.x : p.x;
+          const topPct = isAway ? 100 - p.y : p.y;
           const isDoubtful = p.status === "doubtful";
           return (
             <div
               key={p.playerId}
-              style={{ left: `${leftPct}%`, top: `${p.y}%` }}
+              style={{ left: `${leftPct}%`, top: `${topPct}%` }}
               className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center text-center"
             >
               <div
@@ -522,11 +523,16 @@ export function PrematchLineupCard({ card }: { card: any }) {
           <div>
             <h3 className="font-editorial text-xl font-bold text-[#F8FAFC]">{card.matchLabel}</h3>
             <p className="font-tech text-[10px] text-[#94A3B8] mt-0.5">
-              PREDICTED STARTING XI • NEWS INJURY/DOUBTFUL CHECK • QUOTA VERIFIED [reg-liga1-u23-2627]
+              PREDICTED STARTING XI • POSITION &amp; SIDE VERIFIED
+              {card.homeTeam?.quotaCheck || card.awayTeam?.quotaCheck
+                ? " • QUOTA VERIFIED [reg-liga1-u23-2627]"
+                : ""}
             </p>
           </div>
           <div className="flex items-center gap-3 font-tech text-[10px]">
-            <span className="text-[#6EE7B7]">■ U-23 MANDATORY</span>
+            {(card.homeTeam?.quotaCheck || card.awayTeam?.quotaCheck) && (
+              <span className="text-[#6EE7B7]">■ U-23 MANDATORY</span>
+            )}
             <span className="text-[#FF6350]">■ 50/50 DOUBTFUL + BACKUP</span>
           </div>
         </div>

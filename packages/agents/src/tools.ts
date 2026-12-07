@@ -246,7 +246,9 @@ export const searchLiveWebNewsTool = createTool({
     }
     try {
       const tvly = tavily({ apiKey: process.env.TAVILY_API_KEY });
-      const res = await tvly.search(query, { maxResults: 4 });
+      const res = await tvly
+        .search(query, { maxResults: 4, topic: "news", days: 14 })
+        .catch(() => tvly.search(query, { maxResults: 4 }));
       const today = new Date().toISOString().split("T")[0] || "2026-12-05";
       const mapped = (res.results ?? []).map((r, idx) => {
         const slug = String(r.title || query)

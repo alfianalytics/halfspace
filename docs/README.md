@@ -30,7 +30,8 @@ docs/
 │   ├── 0020-session-auth-and-demo-account.md
 │   ├── 0021-league-scoped-prematch-and-position-xi.md
 │   ├── 0022-regenerate-and-response-variants.md
-│   └── 0023-persistent-rag-sync-news-drawer-and-live-prematch-web.md
+│   ├── 0023-persistent-rag-sync-news-drawer-and-live-prematch-web.md
+│   └── 0024-side-aware-prematch-xi-roster-guard-and-pitch-mirror.md
 ├── product/                   # Product scope, domain rules, and Open Questions
 │   ├── 0001-halfspace-scope.md
 │   ├── 0002-player-scouting-and-metrics.md

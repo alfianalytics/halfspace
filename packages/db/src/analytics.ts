@@ -61,6 +61,8 @@ export type RawAggregatedPlayer = {
   teamColor: string;
   bioPosition: string;
   primaryPosition: string;
+  primarySide?: string;
+  lastTeamId?: number;
   positionSharePct: number;
   age: number;
   isU23: boolean;
@@ -140,8 +142,13 @@ export async function fetchSeasonPlayerCohort(
         [tournamentId, seasonId],
       );
       if (aggRes.rows.length > 20) {
-        const fromAgg = aggRes.rows.map((r) => r.payload as RawAggregatedPlayer);
-        if (fromAgg.some((x) => x.marketValueEur !== undefined)) {
+        const fromAgg = aggRes.rows
+          .map((r) => r.payload as RawAggregatedPlayer)
+          .sort((a, b) => b.minutesPlayed - a.minutesPlayed);
+        if (
+          fromAgg.some((x) => x.marketValueEur !== undefined) &&
+          fromAgg.some((x) => x.primarySide !== undefined)
+        ) {
           seasonCohortCache.set(cacheKey, { expiresAt: Date.now() + COHORT_TTL_MS, data: fromAgg });
           return fromAgg;
         }
@@ -168,10 +175,27 @@ export async function fetchSeasonPlayerCohort(
       FROM player_pos_minutes
       ORDER BY player_id, pos_mins DESC
     ),
+    player_side_minutes AS (
+      SELECT
+        s.player_id,
+        COALESCE(NULLIF(s.side, ''), NULLIF(s.estimated_side, ''), 'C') AS resolved_side,
+        SUM(COALESCE(s.minutes_played, 0)) AS side_mins
+      FROM sofascore.fact_player_x_match_stats s
+      WHERE s.tournament_id = $1 AND s.season_id = $2
+        AND COALESCE(NULLIF(s.side, ''), NULLIF(s.estimated_side, '')) IS NOT NULL
+      GROUP BY s.player_id, 2
+    ),
+    dominant_side AS (
+      SELECT DISTINCT ON (player_id)
+        player_id,
+        resolved_side AS primary_side
+      FROM player_side_minutes
+      ORDER BY player_id, side_mins DESC
+    ),
     agg AS (
       SELECT
         s.player_id,
-        MAX(s.team_id) AS team_id,
+        (ARRAY_AGG(s.team_id ORDER BY s.match_id DESC))[1] AS team_id,
         COUNT(DISTINCT s.match_id) FILTER (WHERE COALESCE(s.minutes_played, 0) > 0) AS matches_played,
         SUM(COALESCE(s.minutes_played, 0)) AS minutes_played,
         SUM(COALESCE(s.goals, 0)) AS goals,
@@ -210,6 +234,8 @@ export async function fetchSeasonPlayerCohort(
       agg.*,
       dp.primary_position,
       dp.pos_mins,
+      COALESCE(ds.primary_side, 'C') AS primary_side,
+      p.last_team_id,
       COALESCE(p.name, 'Player #' || agg.player_id::text) AS player_name,
       COALESCE(p.short_name, p.name, 'Player') AS short_name,
       COALESCE(p.position, 'M') AS bio_position,
@@ -220,6 +246,7 @@ export async function fetchSeasonPlayerCohort(
       COALESCE(t.team_primary_color, '#10b981') AS team_color
     FROM agg
     LEFT JOIN dominant_pos dp ON dp.player_id = agg.player_id
+    LEFT JOIN dominant_side ds ON ds.player_id = agg.player_id
     LEFT JOIN sofascore.dim_player p ON p.player_id = agg.player_id
     LEFT JOIN sofascore.dim_team t ON t.team_id = agg.team_id
     ORDER BY agg.minutes_played DESC;
@@ -251,6 +278,8 @@ export async function fetchSeasonPlayerCohort(
       teamColor: String(r.team_color || "#10b981"),
       bioPosition: String(r.bio_position || "M"),
       primaryPosition: String(r.primary_position || r.bio_position || "CM"),
+      primarySide: String(r.primary_side || "C").toUpperCase(),
+      lastTeamId: r.last_team_id != null ? Number(r.last_team_id) : undefined,
       positionSharePct: Math.min(100, Math.round((Number(r.pos_mins ?? mins) / mins) * 100)),
       age,
       isU23: age <= 23,
@@ -690,10 +719,10 @@ const FORMATION_COORDS: Record<string, Array<{ pos: string; x: number; y: number
     { pos: "CB", x: 25, y: 24 },
     { pos: "CB", x: 23, y: 50 },
     { pos: "CB", x: 25, y: 76 },
-    { pos: "WB", x: 50, y: 14 },
+    { pos: "LWB", x: 50, y: 14 },
     { pos: "CM", x: 48, y: 38 },
     { pos: "CM", x: 48, y: 62 },
-    { pos: "WB", x: 50, y: 86 },
+    { pos: "RWB", x: 50, y: 86 },
     { pos: "LW", x: 76, y: 22 },
     { pos: "ST", x: 84, y: 50 },
     { pos: "RW", x: 76, y: 78 },
@@ -878,14 +907,19 @@ async function buildTeamPrematchBlock(
     }
   }
 
-  // Get team players sorted by minutes played
-  let teamPlayers = cohort.filter((p) => p.teamId === teamId || p.teamName.toLowerCase() === teamName.toLowerCase());
+  // Get active current-club players sorted strictly by minutes played DESC
+  // Exclude players whose `lastTeamId` shows they have already transferred to another club (e.g. Kolo Muani left Spurs)
+  const belongsToCurrentClub = (p: RawAggregatedPlayer) =>
+    (p.teamId === teamId || p.teamName.toLowerCase() === teamName.toLowerCase()) &&
+    (!p.lastTeamId || teamId <= 0 || p.lastTeamId === teamId);
+
+  let teamPlayers = cohort.filter(belongsToCurrentClub).sort((a, b) => b.minutesPlayed - a.minutesPlayed);
   if (teamPlayers.length < 11) {
     const prevCohort = await fetchSeasonPlayerCohort("25/26", tournamentId);
-    const prevTeamPlayers = prevCohort.filter(
-      (p) => p.teamId === teamId || p.teamName.toLowerCase() === teamName.toLowerCase(),
-    );
-    if (prevTeamPlayers.length > teamPlayers.length) {
+    const prevTeamPlayers = prevCohort
+      .filter(belongsToCurrentClub)
+      .sort((a, b) => b.minutesPlayed - a.minutesPlayed);
+    if (prevTeamPlayers.length > 0) {
       const seenIds = new Set(teamPlayers.map((p) => p.playerId));
       for (const p of prevTeamPlayers) {
         if (!seenIds.has(p.playerId)) teamPlayers.push(p);
@@ -927,58 +961,71 @@ async function buildTeamPrematchBlock(
     return true;
   };
 
-  const matchesExactSlot = (slotPos: string, p: RawAggregatedPlayer): boolean => {
+  // Pass 1: Exact position + exact side (L/R/C) using Sofascore LightGBM codes (CF, WAM, WM, FB, CB, DM, CM, AM, GK)
+  const matchesExactSlotAndSide = (slotPos: string, p: RawAggregatedPlayer): boolean => {
+    const pos = p.primaryPosition.toUpperCase();
+    const bio = p.bioPosition.toUpperCase();
+    const side = (p.primarySide || "C").toUpperCase();
+    if (slotPos === "GK") return pos === "GK" || bio === "G";
+    if (slotPos === "CB") return pos === "CB";
+    if (slotPos === "LB" || slotPos === "LWB") return pos === "FB" && side === "L";
+    if (slotPos === "RB" || slotPos === "RWB") return pos === "FB" && side === "R";
+    if (slotPos === "DM") return pos === "DM";
+    if (slotPos === "CM") return pos === "CM";
+    if (slotPos === "AM") return pos === "AM" || (pos === "WAM" && side === "C");
+    if (slotPos === "LW") return (pos === "WAM" || pos === "WM" || pos === "W") && side === "L";
+    if (slotPos === "RW") return (pos === "WAM" || pos === "WM" || pos === "W") && side === "R";
+    if (slotPos === "ST") return pos === "CF" || pos === "ST";
+    return false;
+  };
+
+  // Pass 2: Exact role family (flexible side fallback if e.g. two right-footed FBs or versatile midfielders)
+  const matchesRoleFamily = (slotPos: string, p: RawAggregatedPlayer): boolean => {
     const pos = p.primaryPosition.toUpperCase();
     const bio = p.bioPosition.toUpperCase();
     if (slotPos === "GK") return pos === "GK" || bio === "G";
     if (slotPos === "CB") return pos === "CB";
-    if (slotPos === "LB" || slotPos === "RB") return pos === "FB";
-    if (slotPos === "DM") return pos === "DM";
-    if (slotPos === "CM") return pos === "CM";
-    if (slotPos === "AM") return pos === "AM";
-    if (slotPos === "LW" || slotPos === "RW") return pos === "W" || pos === "AM";
-    if (slotPos === "ST") return pos === "ST";
+    if (slotPos === "LB" || slotPos === "RB" || slotPos === "LWB" || slotPos === "RWB") return pos === "FB" || pos === "WM";
+    if (slotPos === "DM" || slotPos === "CM") return pos === "DM" || pos === "CM";
+    if (slotPos === "AM") return pos === "AM" || pos === "WAM" || pos === "CM";
+    if (slotPos === "LW" || slotPos === "RW") return pos === "WAM" || pos === "WM" || pos === "W" || pos === "AM";
+    if (slotPos === "ST") return pos === "CF" || pos === "ST" || pos === "WAM";
     return false;
   };
 
+  // Pass 3: Broad bioPosition match (D, M, F)
   const matchesBroadSlot = (slotPos: string, p: RawAggregatedPlayer): boolean => {
     const pos = p.primaryPosition.toUpperCase();
     const bio = p.bioPosition.toUpperCase();
     if (slotPos === "GK") return pos === "GK" || bio === "G";
-    if (slotPos === "CB" || slotPos === "LB" || slotPos === "RB") return bio === "D" || pos === "CB" || pos === "FB";
-    if (slotPos === "DM" || slotPos === "CM" || slotPos === "AM") return bio === "M" || pos === "DM" || pos === "CM" || pos === "AM";
-    if (slotPos === "LW" || slotPos === "RW" || slotPos === "ST") return bio === "F" || pos === "ST" || pos === "W" || pos === "AM";
+    if (slotPos === "CB" || slotPos === "LB" || slotPos === "RB" || slotPos === "LWB" || slotPos === "RWB")
+      return bio === "D" || pos === "CB" || pos === "FB";
+    if (slotPos === "DM" || slotPos === "CM" || slotPos === "AM")
+      return bio === "M" || pos === "DM" || pos === "CM" || pos === "AM" || pos === "WAM" || pos === "WM";
+    if (slotPos === "LW" || slotPos === "RW" || slotPos === "ST")
+      return bio === "F" || pos === "CF" || pos === "ST" || pos === "WAM" || pos === "WM" || pos === "W";
     return false;
   };
 
-  // Pass 1: Exact primaryPosition match
-  for (let i = 0; i < coords.length; i++) {
-    const slotPos = coords[i]!.pos;
-    const cand = availablePlayers.find((p) => canPick(p) && matchesExactSlot(slotPos, p));
-    if (cand) {
-      chosenSlots[i] = cand;
-      usedIds.add(cand.playerId);
-      if (!cand.isLocal) foreignCount++;
+  for (const matcher of [matchesExactSlotAndSide, matchesRoleFamily, matchesBroadSlot]) {
+    for (let i = 0; i < coords.length; i++) {
+      if (chosenSlots[i]) continue;
+      const slotPos = coords[i]!.pos;
+      const cand = availablePlayers.find((p) => canPick(p) && matcher(slotPos, p));
+      if (cand) {
+        chosenSlots[i] = cand;
+        usedIds.add(cand.playerId);
+        if (!cand.isLocal) foreignCount++;
+      }
     }
   }
 
-  // Pass 2: Broad bioPosition match for any unfilled slots
+  // Pass 4: Any remaining available outfield player so all 11 slots are filled
   for (let i = 0; i < coords.length; i++) {
     if (chosenSlots[i]) continue;
-    const slotPos = coords[i]!.pos;
-    const cand = availablePlayers.find((p) => canPick(p) && matchesBroadSlot(slotPos, p));
-    if (cand) {
-      chosenSlots[i] = cand;
-      usedIds.add(cand.playerId);
-      if (!cand.isLocal) foreignCount++;
-    }
-  }
-
-  // Pass 3: Any remaining available outfield player so all 11 slots are filled
-  for (let i = 0; i < coords.length; i++) {
-    if (chosenSlots[i]) continue;
-    const cand = availablePlayers.find((p) => canPick(p) && (i === 0 || (p.primaryPosition !== "GK" && p.bioPosition !== "G")))
-      ?? availablePlayers.find((p) => canPick(p));
+    const cand =
+      availablePlayers.find((p) => canPick(p) && (i === 0 || (p.primaryPosition !== "GK" && p.bioPosition !== "G"))) ??
+      availablePlayers.find((p) => canPick(p));
     if (cand) {
       chosenSlots[i] = cand;
       usedIds.add(cand.playerId);
@@ -1112,6 +1159,8 @@ export async function getPrematchContext(input: {
     kickoffWib: string;
     tournamentName: string;
   };
+  homeSquadRoster: string[];
+  awaySquadRoster: string[];
   relevantNewsAndRules: Array<{ docId: string; title: string; category: string; content: string; sourceUrl: string }>;
 }> {
   let resolvedHome = input.homeTeam;
@@ -1235,9 +1284,21 @@ export async function getPrematchContext(input: {
     keyMatchupNotes,
   };
 
+  const activeRosterFor = (tid: number, tname: string) =>
+    cohort
+      .filter(
+        (p) =>
+          (p.teamId === tid || p.teamName.toLowerCase() === tname.toLowerCase()) &&
+          (!p.lastTeamId || tid <= 0 || p.lastTeamId === tid),
+      )
+      .sort((a, b) => b.minutesPlayed - a.minutesPlayed)
+      .map((p) => `${p.playerName} (${p.primaryPosition}${p.primarySide && p.primarySide !== "C" ? "-" + p.primarySide : ""}, ${p.minutesPlayed}m)`);
+
   return {
     prematchCard,
     upcomingFixture: fixtureMeta ? { ...fixtureMeta, tournamentName } : undefined,
+    homeSquadRoster: activeRosterFor(homeBlock.teamId, homeBlock.teamName),
+    awaySquadRoster: activeRosterFor(awayBlock.teamId, awayBlock.teamName),
     relevantNewsAndRules: uniqueDocs.map((d) => ({
       docId: d.docId,
       title: d.title,
