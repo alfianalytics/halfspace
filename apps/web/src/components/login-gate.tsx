@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { KeyRound, Loader2, ShieldCheck, UserPlus } from "lucide-react";
+import { KeyRound, Loader2, ShieldCheck } from "lucide-react";
 
 const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
@@ -15,8 +15,6 @@ type LoginGateProps = {
 };
 
 export function LoginGate({ onAuthenticated }: LoginGateProps) {
-  const [mode, setMode] = useState<"login" | "register">("login");
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -27,13 +25,11 @@ export function LoginGate({ onAuthenticated }: LoginGateProps) {
     setLoading(true);
     setError(null);
     try {
-      const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register";
-      const payload = mode === "login" ? { email, password } : { name, email, password };
-      const res = await fetch(`${baseUrl}${endpoint}`, {
+      const res = await fetch(`${baseUrl}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ email, password }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -72,7 +68,7 @@ export function LoginGate({ onAuthenticated }: LoginGateProps) {
               </span>
             </div>
             <span className="font-tech text-[10px] px-2 py-0.5 rounded border border-[#6EE7B7]/40 bg-[#6EE7B7]/10 text-[#6EE7B7]">
-              8 LEAGUES • AI + MCP
+              INVITE-ONLY
             </span>
           </div>
           <p className="text-xs text-[#94A3B8] leading-relaxed">
@@ -80,49 +76,15 @@ export function LoginGate({ onAuthenticated }: LoginGateProps) {
           </p>
         </div>
 
-        {/* Email / Password Login & Registration Form */}
+        {/* Email / Password Login Form */}
         <form onSubmit={(e) => void handleSubmit(e)} className="px-7 py-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#CBD5E1] flex items-center gap-1.5">
-              {mode === "login" ? (
-                <>
-                  <KeyRound className="w-3.5 h-3.5 text-[#38BDF8]" />
-                  Login Akun
-                </>
-              ) : (
-                <>
-                  <UserPlus className="w-3.5 h-3.5 text-[#38BDF8]" />
-                  Daftar Akun Baru
-                </>
-              )}
+              <KeyRound className="w-3.5 h-3.5 text-[#38BDF8]" />
+              Login Akun Terundang
             </h2>
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === "login" ? "register" : "login");
-                setError(null);
-              }}
-              className="text-[11px] text-[#38BDF8] hover:underline cursor-pointer"
-            >
-              {mode === "login" ? "Buat akun baru" : "Sudah punya akun? Login"}
-            </button>
+            <span className="font-tech text-[10px] text-[#64748B]">PRIVATE DESK</span>
           </div>
-
-          {mode === "register" && (
-            <div>
-              <label className="block font-tech text-[10px] uppercase tracking-wider text-[#94A3B8] mb-1">
-                Nama Analis
-              </label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Misal: Alfian Hakim"
-                className="w-full rounded-lg border border-[#334155] bg-[#0F172A] px-3 py-2 text-xs text-[#F8FAFC] placeholder-[#475569] focus:outline-none focus:border-[#38BDF8]"
-              />
-            </div>
-          )}
 
           <div>
             <label className="block font-tech text-[10px] uppercase tracking-wider text-[#94A3B8] mb-1">
@@ -168,7 +130,7 @@ export function LoginGate({ onAuthenticated }: LoginGateProps) {
             ) : (
               <ShieldCheck className="w-3.5 h-3.5" />
             )}
-            {mode === "login" ? "Masuk ke Halfspace" : "Daftar & Masuk"}
+            Masuk ke Halfspace
           </button>
         </form>
       </div>

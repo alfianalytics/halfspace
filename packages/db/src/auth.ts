@@ -143,6 +143,90 @@ export async function registerUser(input: {
   };
 }
 
+export async function listUsers(): Promise<Array<AuthUser & { createdAt: string }>> {
+  await ensureDemoUser();
+  const res = await getPgPool().query<{
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    created_at: Date | string;
+  }>(
+    `SELECT id, email, name, role, created_at
+     FROM halfspace.users
+     ORDER BY created_at ASC`,
+  );
+  return res.rows.map((r) => ({
+    id: r.id,
+    email: r.email,
+    name: r.name,
+    role: (r.role as AuthUser["role"]) || "analyst",
+    createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+  }));
+}
+
+export async function upsertInvitedUser(input: {
+  name: string;
+  email: string;
+  password: string;
+  role?: AuthUser["role"];
+}): Promise<{ ok: true; user: AuthUser } | { ok: false; error: string }> {
+  await ensureDemoUser();
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const cleanName = input.name.trim();
+  const role: AuthUser["role"] =
+    input.role === "admin" || input.role === "demo" ? input.role : "analyst";
+
+  if (!normalizedEmail.includes("@") || normalizedEmail.length < 5) {
+    return { ok: false, error: "Format email tidak valid." };
+  }
+  if (cleanName.length < 2) {
+    return { ok: false, error: "Nama minimal 2 karakter." };
+  }
+  if (input.password.length < 6) {
+    return { ok: false, error: "Password minimal 6 karakter." };
+  }
+
+  const id = `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const passwordHash = hashPassword(input.password);
+  const res = await getPgPool().query<{
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+  }>(
+    `INSERT INTO halfspace.users (id, email, name, role, password_hash)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (email) DO UPDATE SET
+       name = EXCLUDED.name,
+       role = EXCLUDED.role,
+       password_hash = EXCLUDED.password_hash
+     RETURNING id, email, name, role`,
+    [id, normalizedEmail, cleanName, role, passwordHash],
+  );
+  const row = res.rows[0]!;
+  return {
+    ok: true,
+    user: {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      role: (row.role as AuthUser["role"]) || role,
+    },
+  };
+}
+
+export async function deleteUserByIdOrEmail(target: string): Promise<boolean> {
+  await ensureHalfspaceSchema();
+  const clean = target.trim();
+  if (!clean) return false;
+  const res = await getPgPool().query(
+    `DELETE FROM halfspace.users WHERE id = $1 OR LOWER(email) = LOWER($1)`,
+    [clean],
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
 export function createSessionToken(user: AuthUser): string {
   const payload = {
     userId: user.id,

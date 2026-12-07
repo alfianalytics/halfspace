@@ -21,6 +21,7 @@ import {
   buildStudioPlayerScatter,
   buildStudioTeamScatter,
   createSessionToken,
+  deleteUserByIdOrEmail,
   ensureDemoUser,
   ensureHalfspaceSchema,
   fetchLeagueTeamStyles,
@@ -30,9 +31,10 @@ import {
   getStudioOptions,
   getTeamStyleProfile,
   listRagNewsDocuments,
+  listUsers,
   memoryStore,
-  registerUser,
   SESSION_COOKIE_NAME,
+  upsertInvitedUser,
   verifySessionToken,
   type AuthUser,
 } from "@halfspace/db";
@@ -101,18 +103,9 @@ app.post("/api/auth/login", async (c) => {
   return c.json({ authenticated: true, user });
 });
 
-app.post("/api/auth/register", async (c) => {
-  const body = await c.req.json().catch(() => ({}));
-  const name = typeof body?.name === "string" ? body.name : "";
-  const email = typeof body?.email === "string" ? body.email : "";
-  const password = typeof body?.password === "string" ? body.password : "";
-  const res = await registerUser({ name, email, password });
-  if (!res.ok) {
-    return c.json({ error: res.error }, 400);
-  }
-  setAuthCookie(c, res.user);
-  return c.json({ authenticated: true, user: res.user });
-});
+app.post("/api/auth/register", (c) =>
+  c.json({ error: "Pendaftaran publik ditutup (Invite-Only). Hubungi admin." }, 403),
+);
 
 app.post("/api/auth/logout", (c) => {
   deleteCookie(c, SESSION_COOKIE_NAME, { path: "/" });
@@ -132,6 +125,45 @@ app.use("/api/*", async (c, next) => {
   }
   c.set("user", user);
   return next();
+});
+
+// Admin-Only Invited User Management Endpoints (`/api/admin/users`)
+app.get("/api/admin/users", async (c) => {
+  if (c.get("user")?.role !== "admin") {
+    return c.json({ error: "Forbidden. Admin role required." }, 403);
+  }
+  const users = await listUsers();
+  return c.json({ users });
+});
+
+app.post("/api/admin/users", async (c) => {
+  if (c.get("user")?.role !== "admin") {
+    return c.json({ error: "Forbidden. Admin role required." }, 403);
+  }
+  const body = await c.req.json().catch(() => ({}));
+  const res = await upsertInvitedUser({
+    name: typeof body?.name === "string" ? body.name : "",
+    email: typeof body?.email === "string" ? body.email : "",
+    password: typeof body?.password === "string" ? body.password : "",
+    role: body?.role,
+  });
+  if (!res.ok) {
+    return c.json({ error: res.error }, 400);
+  }
+  return c.json({ ok: true, user: res.user });
+});
+
+app.delete("/api/admin/users/:id", async (c) => {
+  const me = c.get("user");
+  if (me?.role !== "admin") {
+    return c.json({ error: "Forbidden. Admin role required." }, 403);
+  }
+  const id = c.req.param("id");
+  if (id === me.id) {
+    return c.json({ error: "Tidak dapat menghapus akun sendiri yang sedang aktif." }, 400);
+  }
+  const deleted = await deleteUserByIdOrEmail(id);
+  return c.json({ ok: deleted });
 });
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

@@ -16,6 +16,9 @@
     "mcp:stdio": "pnpm --filter @halfspace/mcp-server start:stdio",
     "mcp:http": "pnpm --filter @halfspace/mcp-server start:http",
     "sync:news": "pnpm --filter @halfspace/agents sync:news",
+    "user:list": "pnpm --filter @halfspace/api exec tsx ../../scripts/manage-users.ts list",
+    "user:add": "pnpm --filter @halfspace/api exec tsx ../../scripts/manage-users.ts add",
+    "user:delete": "pnpm --filter @halfspace/api exec tsx ../../scripts/manage-users.ts delete",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck"
   }

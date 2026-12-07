@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { LoginGate, type AuthUserInfo } from "../components/login-gate";
@@ -80,6 +81,69 @@ function RootLayout() {
   const [newsModalOpen, setNewsModalOpen] = useState(false);
   const [newsLoading, setNewsLoading] = useState(false);
   const [newsFilter, setNewsFilter] = useState<"all" | "news" | "regulation">("all");
+  const [usersModalOpen, setUsersModalOpen] = useState(false);
+  const [managedUsers, setManagedUsers] = useState<Array<AuthUserInfo & { createdAt?: string }>>([]);
+  const [newUserName, setNewUserName] = useState("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserPassword, setNewUserPassword] = useState("");
+  const [newUserRole, setNewUserRole] = useState<"analyst" | "admin" | "demo">("analyst");
+  const [userMgmtMsg, setUserMgmtMsg] = useState<string | null>(null);
+
+  async function openUsersModal() {
+    setUsersModalOpen(true);
+    setUserMgmtMsg(null);
+    try {
+      const res = await fetch(`${baseUrl}/api/admin/users`, { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        setManagedUsers(data.users ?? []);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleSaveUser(e: React.FormEvent) {
+    e.preventDefault();
+    setUserMgmtMsg(null);
+    try {
+      const res = await fetch(`${baseUrl}/api/admin/users`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          name: newUserName,
+          email: newUserEmail,
+          password: newUserPassword,
+          role: newUserRole,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setUserMgmtMsg(data.error || "Gagal menyimpan user.");
+        return;
+      }
+      setNewUserName("");
+      setNewUserEmail("");
+      setNewUserPassword("");
+      setUserMgmtMsg(`User ${data.user?.email} tersimpan.`);
+      await openUsersModal();
+    } catch {
+      setUserMgmtMsg("Gagal menyimpan user.");
+    }
+  }
+
+  async function handleDeleteUser(id: string) {
+    try {
+      await fetch(`${baseUrl}/api/admin/users/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      await openUsersModal();
+    } catch {
+      // ignore
+    }
+  }
   const [newsDocs, setNewsDocs] = useState<
     Array<{
       docId: string;
@@ -314,14 +378,26 @@ function RootLayout() {
               </div>
               <div className="text-[10px] text-[#64748B] truncate">{user.email}</div>
             </div>
-            <button
-              type="button"
-              title="Keluar"
-              onClick={() => void handleLogout()}
-              className="p-1.5 rounded border border-[#334155] hover:border-[#FF6350]/60 hover:text-[#FF6350] text-[#94A3B8] transition-colors cursor-pointer shrink-0"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {user.role === "admin" && (
+                <button
+                  type="button"
+                  title="Kelola User (Admin)"
+                  onClick={() => void openUsersModal()}
+                  className="p-1.5 rounded border border-[#334155] hover:border-[#6EE7B7]/60 hover:text-[#6EE7B7] text-[#94A3B8] transition-colors cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                title="Keluar"
+                onClick={() => void handleLogout()}
+                className="p-1.5 rounded border border-[#334155] hover:border-[#FF6350]/60 hover:text-[#FF6350] text-[#94A3B8] transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
           <div className="font-tech text-[10px] text-[#64748B] flex items-center justify-between">
             <span>POSTGRES + MCP + RAG</span>
@@ -334,6 +410,107 @@ function RootLayout() {
       <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         <Outlet />
       </main>
+
+      {/* Admin Invited User Management Modal */}
+      {usersModalOpen && user.role === "admin" && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-lg max-h-[85vh] flex flex-col rounded-xl border border-[#334155] bg-[#0B1120] shadow-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#334155] flex items-center justify-between">
+              <div>
+                <div className="font-tech text-[10px] uppercase tracking-widest text-[#6EE7B7]">
+                  Admin • Invite-Only Access
+                </div>
+                <h2 className="font-editorial text-lg font-bold text-[#F8FAFC]">
+                  Kelola User ({managedUsers.length})
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUsersModalOpen(false)}
+                className="p-1.5 rounded border border-[#334155] hover:border-[#FF6350] hover:text-[#FF6350] text-[#94A3B8] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSaveUser(e)} className="p-5 border-b border-[#334155] space-y-3 bg-[#0F172A]/60">
+              <div className="font-tech text-[10px] uppercase text-[#94A3B8]">
+                Tambah atau Reset Password User
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  required
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  placeholder="Nama lengkap"
+                  className="rounded border border-[#334155] bg-[#0B1120] px-2.5 py-1.5 text-xs text-[#F8FAFC]"
+                />
+                <input
+                  type="email"
+                  required
+                  value={newUserEmail}
+                  onChange={(e) => setNewUserEmail(e.target.value)}
+                  placeholder="Email user"
+                  className="rounded border border-[#334155] bg-[#0B1120] px-2.5 py-1.5 text-xs text-[#F8FAFC]"
+                />
+                <input
+                  type="password"
+                  required
+                  value={newUserPassword}
+                  onChange={(e) => setNewUserPassword(e.target.value)}
+                  placeholder="Password (min 6)"
+                  className="rounded border border-[#334155] bg-[#0B1120] px-2.5 py-1.5 text-xs text-[#F8FAFC]"
+                />
+                <select
+                  value={newUserRole}
+                  onChange={(e) => setNewUserRole(e.target.value as "analyst" | "admin" | "demo")}
+                  className="rounded border border-[#334155] bg-[#0B1120] px-2.5 py-1.5 text-xs text-[#F8FAFC]"
+                >
+                  <option value="analyst">analyst</option>
+                  <option value="admin">admin</option>
+                  <option value="demo">demo</option>
+                </select>
+              </div>
+              {userMgmtMsg && (
+                <div className="font-tech text-[10px] text-[#6EE7B7]">{userMgmtMsg}</div>
+              )}
+              <button
+                type="submit"
+                className="w-full rounded bg-[#6EE7B7] hover:bg-[#34D399] text-[#0F172A] py-1.5 text-xs font-bold cursor-pointer"
+              >
+                Simpan / Undang User
+              </button>
+            </form>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-[#334155]/60 px-5">
+              {managedUsers.map((u) => (
+                <div key={u.id} className="py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#F8FAFC] flex items-center gap-1.5">
+                      <span>{u.name}</span>
+                      <span className="font-tech text-[9px] uppercase px-1 rounded border border-[#6EE7B7]/40 text-[#6EE7B7]">
+                        {u.role}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#64748B] truncate">{u.email}</div>
+                  </div>
+                  {u.id !== user.id && (
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteUser(u.id)}
+                      className="p-1 rounded hover:bg-[#FF6350]/20 hover:text-[#FF6350] text-[#64748B] cursor-pointer"
+                      title="Hapus user"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* RAG News & Knowledge Base Modal */}
       {newsModalOpen && (
