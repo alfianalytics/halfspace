@@ -120,21 +120,38 @@ export async function runPythonAnalyticsSandbox(options: {
     fs.writeFileSync(codePath, options.code, "utf8");
     fs.writeFileSync(dataPath, JSON.stringify(options.data ?? {}), "utf8");
 
-    const { stdout, stderr } = await execFileAsync(
-      "python",
-      ["-I", runnerPath, codePath, dataPath],
-      {
-        cwd: tmpDir,
-        timeout: timeoutMs,
-        maxBuffer: 512 * 1024,
-        env: {
-          PATH: process.env.PATH || "",
-          SYSTEMROOT: process.env.SYSTEMROOT || "",
-          TEMP: tmpDir,
-          TMP: tmpDir,
-        },
+    const execOpts = {
+      cwd: tmpDir,
+      timeout: timeoutMs,
+      maxBuffer: 512 * 1024,
+      env: {
+        PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin",
+        SYSTEMROOT: process.env.SYSTEMROOT || "",
+        TEMP: tmpDir,
+        TMP: tmpDir,
       },
+    };
+
+    const candidates = Array.from(
+      new Set([process.env.PYTHON_BIN, process.platform === "win32" ? "python" : "python3", "python3", "python"].filter(Boolean) as string[]),
     );
+
+    let stdout = "";
+    let stderr = "";
+    let lastErr: any;
+    for (const bin of candidates) {
+      try {
+        const res = await execFileAsync(bin, ["-I", runnerPath, codePath, dataPath], execOpts);
+        stdout = res.stdout;
+        stderr = res.stderr;
+        lastErr = undefined;
+        break;
+      } catch (err: any) {
+        lastErr = err;
+        if (err?.code !== "ENOENT") throw err;
+      }
+    }
+    if (lastErr) throw lastErr;
 
     const lines = stdout.split(/\r?\n/);
     let parsedResult: unknown = undefined;
